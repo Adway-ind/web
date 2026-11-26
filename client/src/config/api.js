@@ -1,6 +1,7 @@
 const rawApiUrl = (import.meta.env.VITE_API_URL || "").trim();
 
-export const API = rawApiUrl.replace(/\/$/, "") || (import.meta.env.DEV ? "http://localhost:5000" : "");
+export const API =
+  rawApiUrl.replace(/\/$/, "") || "https://api.adwaycreations.com";
 
 export const getApiUrl = (path = "") => {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
@@ -8,6 +9,9 @@ export const getApiUrl = (path = "") => {
 };
 
 export const buildApiUrl = (path = "") => {
-  if (!API) return path.startsWith("/") ? path : `/${path}`;
+  if (!API) {
+    return path.startsWith("/") ? path : `/${path}`;
+  }
+
   return `${API}${path.startsWith("/") ? path : `/${path}`}`;
 };
