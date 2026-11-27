@@ -1,21 +1,48 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import * as XLSX from "xlsx";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Download,
+  Star,
+  Layers,
+  LayoutGrid,
+  List,
+  ImagePlus,
+  X,
+  Save,
+  AlertTriangle,
+  Image as ImageIcon,
+  ExternalLink,
+} from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { API } from "../../config/api";
 import {
-  Briefcase,
-  Search,
-  Plus,
-  Edit,
-  Trash2,
-  Calendar,
-  Tag,
-  User,
-  Image as ImageIcon,
-  X,
-  PlusCircle,
-  Download,
-} from "lucide-react";
-import * as XLSX from "xlsx";
+  PageHeader,
+  Card,
+  Button,
+  IconButton,
+  SearchInput,
+  Tabs,
+  Badge,
+  Toggle,
+  EmptyState,
+  Skeleton,
+  Field,
+  Input,
+  Textarea,
+  Select,
+  cx,
+} from "../../components/admin/ui";
+import Drawer from "../../components/admin/Drawer";
+import ImageDrop from "../../components/admin/ImageDrop";
+import { useConfirm, useToast } from "../../components/admin/feedback";
+
+const CATEGORIES = ["Brand Strategy", "Visual Identity", "Digital Design", "Motion Graphics"];
+const HOMEPAGE_FEATURED_LIMIT = 6;
+const VIEW_KEY = "adway-admin-portfolio-view";
 
 const resolveImageUrl = (url) => {
   if (!url) return "";
@@ -23,53 +50,232 @@ const resolveImageUrl = (url) => {
   return `${API}${url}`;
 };
 
+const toTags = (tags) =>
+  Array.isArray(tags)
+    ? tags
+    : typeof tags === "string"
+      ? tags.split(",").map((t) => t.trim()).filter(Boolean)
+      : [];
+
+const slugify = (s) =>
+  String(s || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+const emptyForm = () => ({
+  title: "",
+  slug: "",
+  category: "Brand Strategy",
+  tags: "",
+  year: new Date().getFullYear().toString(),
+  client: "",
+  desc: "",
+  challenge: "",
+  result: "",
+  featured: false,
+});
+
+const readView = () => {
+  try {
+    return localStorage.getItem(VIEW_KEY) || "grid";
+  } catch {
+    return "grid";
+  }
+};
+
 export default function AdminPortfolio() {
   const { authFetch } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [params, setParams] = useSearchParams();
+
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingProject, setEditingProject] = useState(null);
+  const [search, setSearch] = useState(() => params.get("q") || "");
+  const [category, setCategory] = useState("all");
+  const [view, setView] = useState(readView);
 
+  // Editor
+  const [editing, setEditing] = useState(() => (params.get("new") === "1" ? "new" : null));
+  const [formData, setFormData] = useState(emptyForm);
+  const [slugTouched, setSlugTouched] = useState(false);
   const [coverFile, setCoverFile] = useState(null);
-  const [galleryFiles, setGalleryFiles] = useState([]);
+  const [gallery, setGallery] = useState([]); // [{ url, file? }]
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const galleryInputRef = useRef(null);
+  const [galleryDrag, setGalleryDrag] = useState(false);
 
-  // Form State
-  const [formData, setFormData] = useState({
-    title: "",
-    slug: "",
-    category: "",
-    image: "",
-    tags: "",
-    year: "",
-    client: "",
-    desc: "",
-    challenge: "",
-    result: "",
-    images: "",
-    featured: "",
-  });
-
-  const fetchProjects = () => {
-    setLoading(true);
+  const fetchProjects = useCallback(() => {
     authFetch("/api/admin/portfolio")
-      .then((data) => {
-        setProjects(data);
-      })
-      .catch(() => { })
+      .then((data) => setProjects(Array.isArray(data) ? data : []))
+      .catch((err) => toast.error("Couldn't load projects", err.message))
       .finally(() => setLoading(false));
-  };
+  }, [authFetch, toast]);
 
   useEffect(() => {
     fetchProjects();
-  }, []);
+  }, [fetchProjects]);
 
-  const exportToExcel = () => {
-    if (projects.length === 0) {
-      alert("No project data available to export.");
+  // Free blob URLs for new gallery files when they're dropped from state.
+  useEffect(
+    () => () => gallery.forEach((g) => g.file && URL.revokeObjectURL(g.url)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const changeView = (v) => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* not remembered */
+    }
+  };
+
+  const openEditor = (project) => {
+    setEditing(project || "new");
+    setCoverFile(null);
+    setErrors({});
+    setSlugTouched(!!project?.slug);
+    setGallery(
+      (Array.isArray(project?.images) ? project.images : String(project?.images || "").split(","))
+        .map((u) => String(u).trim())
+        .filter(Boolean)
+        .map((url) => ({ url })),
+    );
+    setFormData(
+      project
+        ? {
+            title: project.title || "",
+            slug: project.slug || "",
+            category: project.category || "Brand Strategy",
+            tags: toTags(project.tags).join(", "),
+            year: project.year || "",
+            client: project.client || "",
+            desc: project.desc || "",
+            challenge: project.challenge || "",
+            result: project.result || "",
+            featured: !!project.featured,
+          }
+        : emptyForm(),
+    );
+  };
+
+  const closeEditor = () => {
+    setEditing(null);
+    if (params.get("new")) {
+      const next = new URLSearchParams(params);
+      next.delete("new");
+      setParams(next, { replace: true });
+    }
+  };
+
+  const set = (name) => (e) => {
+    const value = e.target.value;
+    setFormData((prev) => {
+      const next = { ...prev, [name]: value };
+      if (name === "title" && !slugTouched) next.slug = slugify(value);
+      return next;
+    });
+    setErrors((prev) => ({ ...prev, [name]: undefined }));
+  };
+
+  const addGalleryFiles = (fileList) => {
+    const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/"));
+    if (!files.length) return;
+    setGallery((prev) => [...prev, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+  };
+
+  const removeGalleryItem = (index) => {
+    setGallery((prev) => {
+      const item = prev[index];
+      if (item?.file) URL.revokeObjectURL(item.url);
+      return prev.filter((_, i) => i !== index);
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e?.preventDefault();
+    const nextErrors = {};
+    ["title", "year", "client", "desc"].forEach((k) => {
+      if (!String(formData[k]).trim()) nextErrors[k] = "Required";
+    });
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) {
+      toast.error("Fill in the required fields");
       return;
     }
 
+    const isNew = editing === "new";
+    setSaving(true);
+    try {
+      const form = new FormData();
+      ["title", "slug", "category", "desc", "year", "client", "challenge", "result", "tags"].forEach((k) =>
+        form.append(k, formData[k]),
+      );
+      form.append("featured", formData.featured ? 1 : 0);
+      if (coverFile) form.append("coverImage", coverFile);
+      form.append("existingImages", JSON.stringify(gallery.filter((g) => !g.file).map((g) => g.url)));
+      gallery.filter((g) => g.file).forEach((g) => form.append("galleryImages", g.file));
+
+      const result = await authFetch(isNew ? "/api/admin/portfolio" : `/api/admin/portfolio/${editing.id}`, {
+        method: isNew ? "POST" : "PATCH",
+        body: form,
+      });
+
+      if (result && typeof result === "object" && result.id) {
+        setProjects((prev) => (isNew ? [result, ...prev] : prev.map((p) => (p.id === editing.id ? result : p))));
+      } else {
+        fetchProjects();
+      }
+      toast.success(isNew ? "Project created" : "Project saved", formData.title);
+      closeEditor();
+    } catch (err) {
+      toast.error("Couldn't save project", err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (project) => {
+    const ok = await confirm({
+      title: `Delete “${project.title}”?`,
+      message: "The project and its gallery will be removed from the website.",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await authFetch(`/api/admin/portfolio/${project.id}`, { method: "DELETE" });
+      setProjects((prev) => prev.filter((p) => p.id !== project.id));
+      if (editing && editing !== "new" && editing.id === project.id) closeEditor();
+      toast.success("Project deleted");
+    } catch (err) {
+      toast.error("Couldn't delete project", err.message);
+    }
+  };
+
+  const handleToggleFeatured = async (project) => {
+    const newFeatured = project.featured ? 0 : 1;
+    setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, featured: newFeatured } : p)));
+    try {
+      const form = new FormData();
+      form.append("featured", newFeatured);
+      const result = await authFetch(`/api/admin/portfolio/${project.id}`, { method: "PATCH", body: form });
+      if (result && typeof result === "object" && result.id) {
+        setProjects((prev) => prev.map((p) => (p.id === project.id ? result : p)));
+      }
+      toast.success(newFeatured ? "Featured on the home page" : "Removed from the home page", project.title);
+    } catch (err) {
+      setProjects((prev) => prev.map((p) => (p.id === project.id ? { ...p, featured: project.featured } : p)));
+      toast.error("Couldn't update featured status", err.message);
+    }
+  };
+
+  const exportToExcel = () => {
+    if (projects.length === 0) return;
     const sheetData = projects.map((project) => ({
       ID: project.id || "",
       Title: project.title || "",
@@ -81,759 +287,373 @@ export default function AdminPortfolio() {
       Description: project.desc || "",
       Challenge: project.challenge || "",
       Result: project.result || "",
-      Tags: Array.isArray(project.tags)
-        ? project.tags.join(", ")
-        : project.tags || "",
+      Tags: toTags(project.tags).join(", "),
       "Cover Image URL": resolveImageUrl(project.image),
       "Gallery URLs": Array.isArray(project.images)
         ? project.images.map((url) => resolveImageUrl(url)).join(", ")
         : project.images || "",
     }));
-
     const worksheet = XLSX.utils.json_to_sheet(sheetData);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Portfolio Projects");
-
-    const maxColumnWidths = Object.keys(sheetData[0]).map((key) => {
-      const maxLength = Math.max(
-        key.length,
-        ...sheetData.map((row) => (row[key] ? row[key].toString().length : 0))
-      );
-      return { wch: Math.min(maxLength + 3, 50) };
-    });
-    worksheet["!cols"] = maxColumnWidths;
-
-    XLSX.writeFile(
-      workbook,
-      `portfolio_export_${new Date().toISOString().split("T")[0]}.xlsx`
-    );
-  };
-
-  const openAddModal = () => {
-    setEditingProject(null);
-    setCoverFile(null);
-    setGalleryFiles([]);
-    setFormData({
-      title: "",
-      slug: "",
-      category: "Brand Strategy",
-      image: "",
-      tags: "",
-      year: new Date().getFullYear().toString(),
-      client: "",
-      desc: "",
-      challenge: "",
-      result: "",
-      images: "",
-      featured: "",
-    });
-    setIsModalOpen(true);
-  };
-
-  const openEditModal = (project) => {
-    setEditingProject(project);
-    setCoverFile(null);
-    setGalleryFiles([]);
-    setFormData({
-      title: project.title || "",
-      slug: project.slug || "",
-      category: project.category || "Brand Strategy",
-      image: project.image || "",
-      tags: Array.isArray(project.tags)
-        ? project.tags.join(", ")
-        : project.tags || "",
-      year: project.year || "",
-      client: project.client || "",
-      desc: project.desc || "",
-      challenge: project.challenge || "",
-      result: project.result || "",
-      images: Array.isArray(project.images)
-        ? project.images.join(", ")
-        : project.images || "",
-      featured: project.featured ? true : false,
-    });
-    setIsModalOpen(true);
-  };
-
-  const handleDelete = async (id) => {
-    if (!confirm("Are you sure you want to delete this project?")) return;
-    try {
-      await authFetch(`/api/admin/portfolio/${id}`, { method: "DELETE" });
-      setProjects((prev) => prev.filter((p) => p.id !== id));
-    } catch (err) {
-      alert("Failed to delete project: " + err.message);
-    }
-  };
-
-  /* ── Inline featured toggle with optimistic UI ── */
-  const handleToggleFeatured = async (project) => {
-    // Convert to 0/1 integer since database stores TINYINT
-    const newFeatured = project.featured ? 0 : 1;
-
-    // Optimistic UI update
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.id === project.id ? { ...p, featured: newFeatured } : p
-      )
-    );
-
-    try {
-      const form = new FormData();
-      form.append("featured", newFeatured);
-
-      const result = await authFetch(
-        `/api/admin/portfolio/${project.id}`,
-        {
-          method: "PATCH",
-          body: form,
-        }
-      );
-
-      if (result && typeof result === "object") {
-        setProjects((prev) =>
-          prev.map((p) =>
-            p.id === project.id ? result : p
-          )
-        );
-      }
-    } catch (err) {
-      // rollback
-      setProjects((prev) =>
-        prev.map((p) =>
-          p.id === project.id
-            ? { ...p, featured: project.featured }
-            : p
-        )
-      );
-
-      alert("Failed to update featured status: " + err.message);
-    }
-  };
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleCoverImageChange = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setCoverFile(file);
-    setFormData((prev) => ({
-      ...prev,
-      image: URL.createObjectURL(file),
+    worksheet["!cols"] = Object.keys(sheetData[0]).map((key) => ({
+      wch: Math.min(Math.max(key.length, ...sheetData.map((row) => (row[key] ? row[key].toString().length : 0))) + 3, 50),
     }));
+    XLSX.writeFile(workbook, `portfolio_export_${new Date().toISOString().split("T")[0]}.xlsx`);
+    toast.success(`Exported ${projects.length} projects`);
   };
 
-  const handleGalleryImagesChange = (e) => {
-    const files = Array.from(e.target.files);
-    if (!files.length) return;
-
-    const filesWithId = files.map((file) => ({
-      file,
-      localUrl: URL.createObjectURL(file),
-    }));
-
-    setGalleryFiles((prev) => [...prev, ...filesWithId]);
-
-    setFormData((prev) => {
-      const existing = prev.images
-        ? prev.images.split(",").filter(Boolean)
-        : [];
-      const newPreviews = filesWithId.map((f) => f.localUrl);
-      return {
-        ...prev,
-        images: [...existing, ...newPreviews].join(","),
-      };
+  const featuredCount = projects.filter((p) => p.featured).length;
+  const categoryCounts = useMemo(() => {
+    const c = {};
+    projects.forEach((p) => {
+      c[p.category] = (c[p.category] || 0) + 1;
     });
-  };
-
-  const removeGalleryImage = (index) => {
-    setFormData((prev) => {
-      const imgs = prev.images.split(",").filter(Boolean);
-      const targetUrl = imgs[index];
-
-      setGalleryFiles((prevFiles) =>
-        prevFiles.filter((item) => item.localUrl !== targetUrl)
-      );
-
-      imgs.splice(index, 1);
-      return {
-        ...prev,
-        images: imgs.join(","),
-      };
-    });
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    const method = editingProject ? "PATCH" : "POST";
-    const url = editingProject
-      ? `/api/admin/portfolio/${editingProject.id}`
-      : "/api/admin/portfolio";
-
-    try {
-      const form = new FormData();
-      form.append("title", formData.title);
-      form.append("slug", formData.slug);
-      form.append("category", formData.category);
-      form.append("desc", formData.desc);
-      form.append("year", formData.year);
-      form.append("client", formData.client);
-      form.append("challenge", formData.challenge);
-      form.append("result", formData.result);
-      form.append("tags", formData.tags);
-      // Convert boolean to 0/1 for database
-      form.append("featured", formData.featured ? 1 : 0);
-
-      if (coverFile) {
-        form.append("coverImage", coverFile);
-      }
-
-      const currentImages = formData.images.split(",").filter(Boolean);
-      const existingDbUrls = currentImages.filter(
-        (url) => !url.startsWith("blob:")
-      );
-
-      form.append("existingImages", JSON.stringify(existingDbUrls));
-
-      galleryFiles.forEach((wrapper) => {
-        form.append("galleryImages", wrapper.file);
-      });
-
-      const result = await authFetch(url, {
-        method,
-        body: form,
-      });
-
-      if (editingProject) {
-        setProjects((prev) =>
-          prev.map((p) => (p.id === editingProject.id ? result : p))
-        );
-      } else {
-        setProjects((prev) => [result, ...prev]);
-      }
-
-      setIsModalOpen(false);
-    } catch (err) {
-      alert("Failed to save project: " + err.message);
-    }
-  };
+    return c;
+  }, [projects]);
 
   const filtered = projects.filter((p) => {
-    const searchString = search.toLowerCase();
-    return (
-      (p.title?.toLowerCase() || "").includes(searchString) ||
-      (p.category?.toLowerCase() || "").includes(searchString) ||
-      (p.client?.toLowerCase() || "").includes(searchString)
-    );
+    const q = search.toLowerCase();
+    const matches = !q || [p.title, p.category, p.client].some((v) => String(v || "").toLowerCase().includes(q));
+    const matchCat = category === "all" || (category === "featured" ? p.featured : p.category === category);
+    return matches && matchCat;
   });
+
+  const isNew = editing === "new";
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Portfolio Items</h1>
-          <p className="text-white/40 text-sm mt-1">
-            {projects.length} total projects &mdash;{" "}
-            <span className="text-violet-400">
-              {projects.filter((p) => p.featured).length} featured
-            </span>
+      <PageHeader
+        title="Portfolio"
+        description={`${projects.length} projects · ${featuredCount} featured on the home page`}
+        actions={
+          <>
+            <Button icon={Download} onClick={exportToExcel} disabled={!projects.length}>
+              Export
+            </Button>
+            <Button variant="primary" icon={Plus} onClick={() => openEditor(null)}>
+              New project
+            </Button>
+          </>
+        }
+      />
+
+      {featuredCount > HOMEPAGE_FEATURED_LIMIT && (
+        <div className="admin-pop-in flex items-start gap-3 rounded-2xl border border-amber-400/20 bg-amber-400/[0.06] p-4 text-sm text-amber-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            {featuredCount} projects are featured, but the home page only shows the newest {HOMEPAGE_FEATURED_LIMIT}.
+            Un-feature some so you control which ones appear.
           </p>
         </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={exportToExcel}
-            className="px-4 py-2.5 bg-white/5 hover:bg-white/10 text-white border border-white/10 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.98]"
-            title="Export full portfolio logs into an Excel worksheet"
-          >
-            <Download className="w-4 h-4 text-white/60" />
-            Export Excel
-          </button>
-
-          <button
-            onClick={openAddModal}
-            className="px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-sm font-semibold flex items-center gap-2 transition-all active:scale-[0.98] shadow-lg shadow-violet-600/10"
-          >
-            <Plus className="w-4 h-4" />
-            Add Project
-          </button>
-        </div>
-      </div>
-
-      {/* Search Bar */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by title, category, or client..."
-          className="w-full pl-10 pr-4 py-2.5 bg-white/[0.03] border border-white/[0.06] rounded-xl text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all"
-        />
-      </div>
-
-      {/* Loading state */}
-      {loading ? (
-        <div className="flex items-center justify-center h-64">
-          <div className="w-6 h-6 border-2 border-white/20 border-t-violet-500 rounded-full animate-spin" />
-        </div>
-      ) : (
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.02]">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-white/10 bg-white/[0.03]">
-                  <th className="px-4 py-3 text-left text-white/50 font-semibold">
-                    Image
-                  </th>
-                  <th className="px-4 py-3 text-left text-white/50 font-semibold">
-                    Title
-                  </th>
-                  <th className="px-4 py-3 text-left text-white/50 font-semibold">
-                    Category
-                  </th>
-                  <th className="px-4 py-3 text-left text-white/50 font-semibold">
-                    Client
-                  </th>
-                  <th className="px-4 py-3 text-left text-white/50 font-semibold">
-                    Year
-                  </th>
-                  <th className="px-4 py-3 text-left text-white/50 font-semibold">
-                    Tags
-                  </th>
-                  {/* ── NEW: Featured column ── */}
-                  <th className="px-4 py-3 text-center text-white/50 font-semibold">
-                    Featured
-                  </th>
-                  <th className="px-4 py-3 text-right text-white/50 font-semibold">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filtered.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="py-10 text-center text-white/30">
-                      No projects found
-                    </td>
-                  </tr>
-                ) : (
-                  filtered.map((project) => (
-                    <tr
-                      key={project.id}
-                      className="border-b border-white/[0.05] hover:bg-white/[0.03] transition"
-                    >
-                      {/* Image */}
-                      <td className="px-4 py-3">
-                        {project.image ? (
-                          <img
-                            src={resolveImageUrl(project.image)}
-                            alt={project.title}
-                            className="w-16 h-12 rounded-lg object-cover border border-white/10"
-                          />
-                        ) : (
-                          <div className="w-16 h-12 rounded-lg bg-white/5 flex items-center justify-center">
-                            <ImageIcon className="w-4 h-4 text-white/20" />
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Title */}
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-white">
-                          {project.title}
-                        </div>
-                        <div className="text-xs text-white/40 line-clamp-1">
-                          {project.desc}
-                        </div>
-                      </td>
-
-                      {/* Category */}
-                      <td className="px-4 py-3 text-white/70">
-                        {project.category}
-                      </td>
-
-                      {/* Client */}
-                      <td className="px-4 py-3 text-white/70">
-                        {project.client}
-                      </td>
-
-                      {/* Year */}
-                      <td className="px-4 py-3 text-white/70">
-                        {project.year}
-                      </td>
-
-                      {/* Tags */}
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          {(Array.isArray(project.tags)
-                            ? project.tags
-                            : typeof project.tags === "string"
-                              ? project.tags
-                                .split(",")
-                                .map((t) => t.trim())
-                                .filter(Boolean)
-                              : []
-                          )
-                            .slice(0, 3)
-                            .map((tag) => (
-                              <span
-                                key={tag}
-                                className="px-2 py-0.5 bg-white/5 border border-white/10 rounded-full text-[10px] text-white/60"
-                              >
-                                {tag}
-                              </span>
-                            ))}
-                        </div>
-                      </td>
-
-                      {/* ── Featured toggle ── */}
-                      <td className="px-4 py-3 text-center">
-                        <button
-                          onClick={() => handleToggleFeatured(project)}
-                          title={
-                            project.featured
-                              ? "Remove from homepage"
-                              : "Show on homepage"
-                          }
-                          className={`relative inline-flex w-11 h-6 rounded-full transition-all duration-300 focus:outline-none ${project.featured
-                              ? "bg-violet-600"
-                              : "bg-white/10 hover:bg-white/20"
-                            }`}
-                        >
-                          <span
-                            className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow transition-all duration-300 ${project.featured ? "translate-x-5" : ""
-                              }`}
-                          />
-                        </button>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-2">
-                          <button
-                            onClick={() => openEditModal(project)}
-                            className="p-2 rounded-lg text-white/40 hover:text-white hover:bg-white/5"
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
-
-                          <button
-                            onClick={() => handleDelete(project.id)}
-                            className="p-2 rounded-lg text-white/40 hover:text-red-400 hover:bg-red-500/10"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
       )}
 
-      {/* Editor Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-neutral-900 border border-white/10 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl animate-scale-up flex flex-col">
-            <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between sticky top-0 bg-neutral-900 z-10">
-              <h2 className="text-lg font-bold text-white">
-                {editingProject ? "Edit Project" : "Add New Project"}
-              </h2>
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <Tabs
+          value={category}
+          onChange={setCategory}
+          options={[
+            { value: "all", label: "All", count: projects.length },
+            { value: "featured", label: "★ Featured", count: featuredCount },
+            ...CATEGORIES.map((c) => ({ value: c, label: c, count: categoryCounts[c] || 0 })),
+          ]}
+        />
+        <div className="flex items-center gap-2">
+          <SearchInput value={search} onChange={setSearch} placeholder="Search title, client…" className="flex-1 xl:w-72" />
+          <div className="flex rounded-xl border border-white/10 p-0.5">
+            {[
+              { v: "grid", icon: LayoutGrid, label: "Grid view" },
+              { v: "list", icon: List, label: "List view" },
+            ].map(({ v, icon: Icon, label }) => (
               <button
-                onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded-lg text-white/40 hover:text-white hover:bg-white/5 transition-all"
+                key={v}
+                type="button"
+                onClick={() => changeView(v)}
+                aria-label={label}
+                aria-pressed={view === v}
+                className={cx(
+                  "flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors",
+                  view === v ? "bg-white text-black" : "text-white/45 hover:text-white",
+                )}
               >
-                <X className="w-5 h-5" />
+                <Icon className="h-4 w-4" />
               </button>
-            </div>
+            ))}
+          </div>
+        </div>
+      </div>
 
-            <form onSubmit={handleSubmit} className="p-6 space-y-4 flex-1">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                    Project Title *
-                  </label>
-                  <input
-                    type="text"
-                    name="title"
-                    required
-                    value={formData.title}
-                    onChange={handleInputChange}
-                    placeholder="e.g. Lumina Cosmetics"
-                    className="w-full px-3 py-2 bg-white/[0.03] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all"
+      {loading ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="aspect-[4/3] rounded-2xl" />)}
+        </div>
+      ) : filtered.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={Layers}
+            title={projects.length ? "No projects match" : "No projects yet"}
+            description={projects.length ? "Try another search or category." : "Add your first project to the portfolio."}
+            action={!projects.length && <Button variant="primary" icon={Plus} onClick={() => openEditor(null)}>New project</Button>}
+          />
+        </Card>
+      ) : view === "grid" ? (
+        <div className="admin-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((project) => (
+            <Card key={project.id} interactive className="group overflow-hidden">
+              <button
+                type="button"
+                onClick={() => openEditor(project)}
+                className="relative block aspect-[4/3] w-full overflow-hidden bg-white/[0.03]"
+                aria-label={`Edit ${project.title}`}
+              >
+                {project.image ? (
+                  <img
+                    src={resolveImageUrl(project.image)}
+                    alt=""
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                   />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                    Slug (optional)
-                  </label>
-                  <input
-                    type="text"
-                    name="slug"
-                    value={formData.slug}
-                    onChange={handleInputChange}
-                    placeholder="e.g. lumina-cosmetics"
-                    className="w-full px-3 py-2 bg-white/[0.03] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                    Category *
-                  </label>
-                  <select
-                    name="category"
-                    required
-                    value={formData.category}
-                    onChange={handleInputChange}
-                    className="w-full px-3 py-2 bg-neutral-800 border border-white/10 rounded-lg text-sm text-white outline-none focus:border-violet-500/30 transition-all"
-                  >
-                    <option value="Brand Strategy">Brand Strategy</option>
-                    <option value="Visual Identity">Visual Identity</option>
-                    <option value="Digital Design">Digital Design</option>
-                    <option value="Motion Graphics">Motion Graphics</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                    Year *
-                  </label>
-                  <input
-                    type="text"
-                    name="year"
-                    required
-                    value={formData.year}
-                    onChange={handleInputChange}
-                    placeholder="e.g. 2026"
-                    className="w-full px-3 py-2 bg-white/[0.03] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                    Client Name *
-                  </label>
-                  <input
-                    type="text"
-                    name="client"
-                    required
-                    value={formData.client}
-                    onChange={handleInputChange}
-                    placeholder="e.g. Lumina Beauty Inc."
-                    className="w-full px-3 py-2 bg-white/[0.03] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                    Main Image File
-                  </label>
-                  {!formData.image ? (
-                    <div className="relative flex items-center justify-center w-full h-[38px] bg-white/[0.03] border border-white/10 border-dashed rounded-lg hover:bg-white/[0.05] transition-all group">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleCoverImageChange}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                      />
-                      <span className="text-xs text-white/40 group-hover:text-white/60 transition-all">
-                        Choose file...
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="relative flex items-center justify-between p-2 bg-white/[0.03] border border-white/10 rounded-lg">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={resolveImageUrl(formData.image)}
-                          alt="Cover preview"
-                          className="w-8 h-8 rounded object-cover border border-white/10"
-                        />
-                        <span className="text-xs text-white/60 truncate max-w-[180px]">
-                          Main Cover Image Loaded
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCoverFile(null);
-                          setFormData((prev) => ({ ...prev, image: "" }));
-                        }}
-                        className="p-1 rounded bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-all"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                  Tags (comma-separated)
-                </label>
-                <input
-                  type="text"
-                  name="tags"
-                  value={formData.tags}
-                  onChange={handleInputChange}
-                  placeholder="Logo Design, Packaging, Typography"
-                  className="w-full px-3 py-2 bg-white/[0.03] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                  Description *
-                </label>
-                <textarea
-                  name="desc"
-                  required
-                  rows={3}
-                  value={formData.desc}
-                  onChange={handleInputChange}
-                  placeholder="Short summary of the project..."
-                  className="w-full px-3 py-2 bg-white/[0.03] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all resize-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                  The Challenge
-                </label>
-                <textarea
-                  name="challenge"
-                  rows={3}
-                  value={formData.challenge}
-                  onChange={handleInputChange}
-                  placeholder="What was the problem?"
-                  className="w-full px-3 py-2 bg-white/[0.03] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all resize-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider">
-                  The Result
-                </label>
-                <textarea
-                  name="result"
-                  rows={3}
-                  value={formData.result}
-                  onChange={handleInputChange}
-                  placeholder="What was the outcome?"
-                  className="w-full px-3 py-2 bg-white/[0.03] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all resize-none"
-                />
-              </div>
-
-              {/* Gallery upload */}
-              <div className="space-y-2">
-                <label className="text-[11px] font-semibold text-white/40 uppercase tracking-wider block">
-                  Project Gallery Images
-                </label>
-
-                <div className="relative flex flex-col items-center justify-center w-full py-4 px-3 bg-white/[0.01] border border-white/10 border-dashed rounded-xl hover:bg-white/[0.03] transition-all group text-center">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={handleGalleryImagesChange}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                  />
-                  <span className="text-xs text-white/60 group-hover:text-violet-400 transition-all font-medium">
-                    Click to upload gallery photos
-                  </span>
-                  <span className="text-[10px] text-white/30 mt-0.5">
-                    Supports uploading multiple files at once
-                  </span>
-                </div>
-
-                {formData.images &&
-                  formData.images.split(",").filter(Boolean).length > 0 && (
-                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 p-3 bg-white/[0.02] border border-white/5 rounded-xl">
-                      {formData.images.split(",").map((imgUrl, idx) => {
-                        if (!imgUrl) return null;
-                        return (
-                          <div
-                            key={idx}
-                            className="relative aspect-square rounded-md overflow-hidden border border-white/10 group bg-neutral-950"
-                          >
-                            <img
-                              src={resolveImageUrl(imgUrl.trim())}
-                              alt={`Preview asset ${idx}`}
-                              className="w-full h-full object-cover"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => removeGalleryImage(idx)}
-                              className="absolute top-1 right-1 p-0.5 rounded bg-black/60 backdrop-blur-sm text-white/60 hover:text-red-400 hover:bg-black/90 transition-all"
-                            >
-                              <X className="w-3 h-3" />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-              </div>
-
-              {/* Featured toggle */}
-              <div className="flex items-center justify-between p-4 bg-white/[0.03] border border-white/10 rounded-xl">
-                <div>
-                  <h3 className="text-sm font-semibold text-white">
-                    Featured Project
-                  </h3>
-                  <p className="text-xs text-white/40 mt-1">
-                    Show this project in homepage featured section
+                ) : (
+                  <div className="flex h-full items-center justify-center">
+                    <ImageIcon className="h-8 w-8 text-white/15" />
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-4 text-left">
+                  <p className="text-[11px] uppercase tracking-[0.18em] text-white/55">{project.category}</p>
+                  <p className="mt-1 truncate text-lg font-semibold text-white">{project.title}</p>
+                  <p className="truncate text-xs text-white/55">
+                    {project.client}
+                    {project.year ? ` · ${project.year}` : ""}
                   </p>
                 </div>
-
+                <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[10px] text-white/70 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
+                  <Pencil className="h-3 w-3" /> Edit
+                </span>
+              </button>
+              <div className="flex items-center gap-1 px-3 py-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      featured: !prev.featured,
-                    }))
-                  }
-                  className={`relative w-14 h-8 rounded-full transition-all duration-300 ${formData.featured ? "bg-violet-600" : "bg-white/10"
-                    }`}
+                  onClick={() => handleToggleFeatured(project)}
+                  className={cx(
+                    "flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+                    project.featured ? "text-white" : "text-white/40 hover:text-white",
+                  )}
+                  aria-pressed={!!project.featured}
+                  title={project.featured ? "Remove from home page" : "Feature on home page"}
                 >
-                  <span
-                    className={`absolute top-1 left-1 w-6 h-6 rounded-full bg-white transition-all duration-300 ${formData.featured ? "translate-x-6" : ""
-                      }`}
-                  />
+                  <Star className={cx("h-4 w-4 transition-transform active:scale-125", project.featured && "fill-white")} />
+                  {project.featured ? "Featured" : "Feature"}
                 </button>
+                <div className="ml-auto flex">
+                  {project.slug && (
+                    <a
+                      href={`/portfolio/${project.slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/45 hover:bg-white/[0.08] hover:text-white"
+                      aria-label="View on website"
+                      title="View on website"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  )}
+                  <IconButton icon={Trash2} label={`Delete ${project.title}`} tone="danger" onClick={() => handleDelete(project)} />
+                </div>
               </div>
-
-              <div className="pt-4 border-t border-white/10 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-lg text-sm font-semibold text-white/60 hover:text-white hover:bg-white/5 transition-all"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-semibold transition-all active:scale-[0.98] shadow-lg shadow-violet-600/10"
-                >
-                  {editingProject ? "Save Changes" : "Create Project"}
-                </button>
-              </div>
-            </form>
-          </div>
+            </Card>
+          ))}
         </div>
+      ) : (
+        <Card className="overflow-hidden">
+          <ul className="admin-stagger divide-y divide-white/[0.05]">
+            {filtered.map((project) => (
+              <li key={project.id} className="group flex items-center gap-4 px-4 py-3 hover:bg-white/[0.03] sm:px-5">
+                <button type="button" onClick={() => openEditor(project)} className="flex min-w-0 flex-1 items-center gap-4 text-left">
+                  <div className="h-12 w-16 shrink-0 overflow-hidden rounded-lg border border-white/[0.07] bg-white/[0.04]">
+                    {project.image && <img src={resolveImageUrl(project.image)} alt="" className="h-full w-full object-cover" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-white">{project.title}</p>
+                    <p className="truncate text-xs text-white/40">
+                      {[project.category, project.client, project.year].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                  <div className="hidden flex-wrap gap-1 lg:flex">
+                    {toTags(project.tags).slice(0, 3).map((t) => <Badge key={t}>{t}</Badge>)}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleToggleFeatured(project)}
+                  className={cx("rounded-lg p-2 transition-colors", project.featured ? "text-white" : "text-white/30 hover:text-white")}
+                  aria-pressed={!!project.featured}
+                  aria-label={project.featured ? "Remove from home page" : "Feature on home page"}
+                  title={project.featured ? "Remove from home page" : "Feature on home page"}
+                >
+                  <Star className={cx("h-4 w-4", project.featured && "fill-white")} />
+                </button>
+                <div className="flex sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100">
+                  <IconButton icon={Pencil} label="Edit" onClick={() => openEditor(project)} />
+                  <IconButton icon={Trash2} label="Delete" tone="danger" onClick={() => handleDelete(project)} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
+
+      <Drawer
+        open={!!editing}
+        onClose={closeEditor}
+        width="max-w-2xl"
+        title={isNew ? "New project" : `Edit ${editing?.title || "project"}`}
+        subtitle={isNew ? "Add a case study to the portfolio." : "Changes go live right after saving."}
+        footer={
+          <>
+            {!isNew && editing && (
+              <Button variant="danger" icon={Trash2} onClick={() => handleDelete(editing)} className="mr-auto">
+                Delete
+              </Button>
+            )}
+            <Button variant="ghost" onClick={closeEditor}>Cancel</Button>
+            <Button variant="primary" icon={isNew ? Plus : Save} loading={saving} onClick={handleSubmit}>
+              {isNew ? "Create project" : "Save changes"}
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleSubmit} className="space-y-5">
+          <Field label="Cover image" hint={!isNew ? "Leave as is to keep the current cover." : undefined}>
+            <ImageDrop
+              file={coverFile}
+              existingUrl={isNew ? "" : resolveImageUrl(editing?.image)}
+              onChange={setCoverFile}
+              aspect="aspect-[16/9]"
+            />
+          </Field>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Project title" required error={errors.title}>
+              <Input value={formData.title} onChange={set("title")} placeholder="e.g. Lumina Cosmetics" autoFocus />
+            </Field>
+            <Field label="Slug" hint={formData.slug ? `/portfolio/${formData.slug}` : "Generated from the title"}>
+              <Input
+                value={formData.slug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  set("slug")(e);
+                }}
+                placeholder="lumina-cosmetics"
+              />
+            </Field>
+            <Field label="Category" required>
+              <Select value={formData.category} onChange={set("category")}>
+                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </Select>
+            </Field>
+            <Field label="Year" required error={errors.year}>
+              <Input value={formData.year} onChange={set("year")} placeholder="2026" inputMode="numeric" />
+            </Field>
+            <Field label="Client" required error={errors.client} className="sm:col-span-2">
+              <Input value={formData.client} onChange={set("client")} placeholder="e.g. Lumina Beauty Inc." />
+            </Field>
+          </div>
+
+          <Field label="Tags" hint="Comma-separated">
+            <Input value={formData.tags} onChange={set("tags")} placeholder="Logo Design, Packaging, Typography" />
+            {formData.tags && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {toTags(formData.tags).map((t) => <Badge key={t}>{t}</Badge>)}
+              </div>
+            )}
+          </Field>
+
+          <Field label="Description" required error={errors.desc}>
+            <Textarea value={formData.desc} onChange={set("desc")} rows={3} placeholder="Short summary of the project…" />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="The challenge">
+              <Textarea value={formData.challenge} onChange={set("challenge")} rows={4} placeholder="What was the problem?" />
+            </Field>
+            <Field label="The result">
+              <Textarea value={formData.result} onChange={set("result")} rows={4} placeholder="What was the outcome?" />
+            </Field>
+          </div>
+
+          <Field label={`Gallery (${gallery.length})`}>
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setGalleryDrag(true);
+              }}
+              onDragLeave={() => setGalleryDrag(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setGalleryDrag(false);
+                addGalleryFiles(e.dataTransfer.files);
+              }}
+              className={cx(
+                "grid grid-cols-3 gap-2 rounded-xl border border-dashed p-2 transition-colors sm:grid-cols-4",
+                galleryDrag ? "border-white bg-white/[0.06]" : "border-white/15",
+              )}
+            >
+              {gallery.map((g, i) => (
+                <div key={`${g.url}-${i}`} className="group/img relative aspect-square overflow-hidden rounded-lg bg-white/[0.04]">
+                  <img src={resolveImageUrl(g.url)} alt="" className="h-full w-full object-cover" />
+                  {g.file && (
+                    <span className="absolute left-1.5 top-1.5 rounded bg-white px-1.5 py-0.5 text-[9px] font-semibold uppercase text-black">
+                      New
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeGalleryItem(i)}
+                    aria-label="Remove image"
+                    className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white/80 opacity-100 backdrop-blur transition-opacity hover:bg-rose-500 hover:text-white sm:opacity-0 sm:group-hover/img:opacity-100"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => galleryInputRef.current?.click()}
+                className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-white/10 bg-white/[0.02] text-white/45 transition-colors hover:border-white/30 hover:text-white"
+              >
+                <ImagePlus className="h-5 w-5" />
+                <span className="text-[11px]">Add images</span>
+              </button>
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  addGalleryFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+            </div>
+            <span className="mt-1.5 block text-xs text-white/35">Drag several images in at once.</span>
+          </Field>
+
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+            <div>
+              <p className="text-sm font-medium text-white">Feature on home page</p>
+              <p className="mt-0.5 text-xs text-white/45">
+                Shows in the home page projects section ({featuredCount}/{HOMEPAGE_FEATURED_LIMIT} used).
+              </p>
+            </div>
+            <Toggle
+              checked={!!formData.featured}
+              onChange={(v) => setFormData((p) => ({ ...p, featured: v }))}
+              label="Feature on home page"
+            />
+          </div>
+          <button type="submit" className="hidden" />
+        </form>
+      </Drawer>
     </div>
   );
 }

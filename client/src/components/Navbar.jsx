@@ -85,6 +85,7 @@ export default function Navbar() {
             <img
               src={LogoBlack}
               alt="Adway Creations"
+              data-brand-logo
               className="h-auto w-[130px] sm:w-[150px] transition-all duration-300"
             />
           </a>

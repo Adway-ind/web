@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Mail, Lock, Eye, EyeOff, AlertCircle, ArrowLeft, ShieldCheck } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { Mail, Lock, Eye, EyeOff, Shield, AlertCircle } from "lucide-react";
+import LogoWhite from "../../assets/image/logo/adway-b-01.png";
+import { Button, inputClass, cx } from "../../components/admin/ui";
 
 export default function AdminLogin() {
   const { login } = useAuth();
@@ -58,45 +60,52 @@ export default function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-black px-4">
-      <div className="w-full max-w-md">
-        {/* Logo / Brand */}
-        <div className="text-center mb-10">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 shadow-lg shadow-violet-500/20 mb-4">
-            <Shield className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-2xl font-bold text-white">
-            Adway Creations Staff Portal
-          </h1>
-          <p className="text-white/40 text-sm mt-1">
-            Private dashboard access for authorized team members only
+    <div className="relative flex min-h-screen bg-black text-white">
+      {/* Brand panel (desktop) */}
+      <div className="relative hidden flex-1 flex-col justify-between overflow-hidden border-r border-white/[0.06] p-12 lg:flex">
+        <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:56px_56px]" />
+        <div className="relative flex items-center gap-2">
+          <img src={LogoWhite} alt="Adway" className="h-auto w-[110px]" />
+          <span className="rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-white/45">
+            Admin
+          </span>
+        </div>
+        <div className="relative">
+          <img src={LogoWhite} alt="" aria-hidden="true" className="h-auto w-full max-w-xl opacity-[0.07]" />
+          <p className="mt-8 max-w-md text-3xl font-semibold leading-tight tracking-tight">
+            Everything behind the Adway website, in one place.
+          </p>
+          <p className="mt-3 max-w-md text-sm text-white/45">
+            Applications, enquiries, portfolio, blog and clients.
           </p>
         </div>
+        <p className="relative text-xs text-white/30">© {new Date().getFullYear()} Adway Creations</p>
+      </div>
 
-        {/* Login Card */}
-        <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-8">
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Error */}
+      {/* Form */}
+      <div className="flex flex-1 items-center justify-center px-4 py-12 lg:max-w-xl">
+        <div className="admin-pop-in w-full max-w-sm">
+          <div className="mb-10 lg:hidden">
+            <img src={LogoWhite} alt="Adway" className="h-auto w-[110px]" />
+          </div>
+
+          <h1 className="text-2xl font-semibold tracking-tight">Staff sign in</h1>
+          <p className="mt-1 text-sm text-white/45">
+            Private dashboard for authorized Adway team members.
+          </p>
+
+          <form onSubmit={handleSubmit} className="mt-8 space-y-4">
             {error && (
-              <div className="flex items-center gap-2 px-4 py-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-sm">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+              <div role="alert" className="admin-pop-in flex items-center gap-2 rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">
+                <AlertCircle className="h-4 w-4 shrink-0" />
                 {error}
               </div>
             )}
 
-            <div className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-xs leading-5 text-white/45">
-              This sign-in page belongs to Adway Creations. Do not enter
-              credentials unless you are an authorized staff member on the
-              official Adway domain.
-            </div>
-
-            {/* Email */}
-            <div>
-              <label className="block text-xs font-medium text-white/50 uppercase tracking-wider mb-2">
-                Email
-              </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-white/60">Email</span>
               <div className="relative">
-                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
                 <input
                   type="email"
                   value={email}
@@ -104,18 +113,15 @@ export default function AdminLogin() {
                   placeholder="staff@adway.agency"
                   required
                   autoComplete="email"
-                  className="w-full pl-11 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-white/20 outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
+                  className={cx(inputClass, "h-12 pl-10")}
                 />
               </div>
-            </div>
+            </label>
 
-            {/* Password */}
-            <div>
-              <label className="block text-xs font-medium text-white/50 uppercase tracking-wider mb-2">
-                Password
-              </label>
+            <label className="block">
+              <span className="mb-1.5 block text-xs font-medium text-white/60">Password</span>
               <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
                 <input
                   type={showPass ? "text" : "password"}
                   value={password}
@@ -123,58 +129,33 @@ export default function AdminLogin() {
                   placeholder="Enter your password"
                   required
                   autoComplete="current-password"
-                  className="w-full pl-11 pr-12 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder:text-white/20 outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20 transition-all"
+                  className={cx(inputClass, "h-12 pl-10 pr-11")}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPass(!showPass)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition-colors"
+                  aria-label={showPass ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-white/35 transition-colors hover:text-white"
                 >
-                  {showPass ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
+                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-            </div>
+            </label>
 
-            {/* Submit */}
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              {loading ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Authenticating...
-                </>
-              ) : (
-                "Sign in to Adway"
-              )}
-            </button>
+            <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
+              {loading ? "Signing in…" : "Sign in"}
+            </Button>
           </form>
 
-          {/* Security note */}
-          <div className="mt-6 pt-5 border-t border-white/5 text-center">
-            <p className="text-[11px] text-white/20 leading-relaxed">
-              Official private admin area for Adway Creations.
-              <br />
-              Sessions are protected and monitored for unauthorized access.
-            </p>
+          <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5 text-xs leading-5 text-white/45">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-white/40" />
+            This sign-in page belongs to Adway Creations. Only enter your details on the official Adway domain.
           </div>
-        </div>
 
-        {/* Back link */}
-        <p className="text-center mt-6">
-          <a
-            href="/"
-            className="text-sm text-white/30 hover:text-white/60 transition-colors"
-          >
-            &larr; Back to website
+          <a href="/" className="mt-8 inline-flex items-center gap-1.5 text-sm text-white/40 transition-colors hover:text-white">
+            <ArrowLeft className="h-4 w-4" /> Back to website
           </a>
-        </p>
+        </div>
       </div>
     </div>
   );

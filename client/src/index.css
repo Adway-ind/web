@@ -413,3 +413,71 @@ html.lenis body {
 .lenis.lenis-smooth iframe {
   pointer-events: none;
 }
+
+/* ── Intro loader ── */
+html[data-intro="playing"] [data-brand-logo] {
+  opacity: 0;
+}
+
+.intro-streak {
+  background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.35), transparent);
+  opacity: 0;
+  animation: introStreak 2.6s ease-in-out infinite;
+}
+
+@keyframes introStreak {
+  0%, 100% { opacity: 0; transform: translateY(12px); }
+  40% { opacity: 0.9; }
+  60% { opacity: 0.25; }
+  80% { opacity: 0.7; transform: translateY(-12px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-streak {
+    animation: none;
+    opacity: 0.3;
+  }
+}
+
+/* ── Admin panel motion ── */
+@keyframes adminFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes adminPopIn { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes adminSlideInLeft { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes adminSlideIn { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes adminToastIn { from { opacity: 0; transform: translateY(-12px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes adminToastOut { to { opacity: 0; transform: translateY(-12px); } }
+@keyframes adminPageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes adminShimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+
+.admin-fade-in { animation: adminFadeIn 0.2s ease-out both; }
+.admin-pop-in { animation: adminPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.admin-slide-in-left { animation: adminSlideInLeft 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.admin-slide-in { animation: adminSlideIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.admin-toast-in { animation: adminToastIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.admin-toast-out { animation: adminToastOut 0.2s ease-in both; }
+.admin-page-in { animation: adminPageIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.admin-shimmer {
+  background-image: linear-gradient(90deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.03) 100%);
+  background-size: 200% 100%;
+  animation: adminShimmer 1.4s linear infinite;
+}
+.admin-stagger > * { animation: adminPageIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.admin-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.admin-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.admin-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.admin-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.admin-stagger > *:nth-child(n+6) { animation-delay: 200ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-fade-in, .admin-pop-in, .admin-slide-in, .admin-slide-in-left, .admin-toast-in, .admin-toast-out,
+  .admin-page-in, .admin-stagger > *, .admin-shimmer { animation: none; }
+}
+
+/* ── Chat assistant ── */
+@keyframes chatMsgIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes chatPing { 0% { transform: scale(1); opacity: 0.7; } 80%, 100% { transform: scale(1.45); opacity: 0; } }
+.chat-msg-in { animation: chatMsgIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.chat-ping { animation: chatPing 2.2s cubic-bezier(0, 0, 0.2, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .chat-msg-in, .chat-ping { animation: none; }
+}

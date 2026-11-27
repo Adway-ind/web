@@ -1,8 +1,25 @@
-﻿import { useState, useRef, useEffect } from "react";
-import { MessageCircle, X, Send, Bot, User } from "lucide-react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  MessageCircle,
+  X,
+  Send,
+  ArrowLeft,
+  RotateCcw,
+  Check,
+  Loader2,
+  ArrowUpRight,
+} from "lucide-react";
 import { API } from "../config/api";
 
-const serviceOptions = [
+/*
+  Adway chat assistant
+  Guided enquiry: service → project type → budget → timeline → next step →
+  contact details → saved to /api/chat-enquiries (shows in Admin → Chat Enquiries).
+  Visitors can also type a question at any time; it's answered by /api/chatbot
+  and the guided step carries on afterwards.
+*/
+
+const SERVICES = [
   "Website Development",
   "Branding & Logo Design",
   "Social Media Marketing",
@@ -10,381 +27,542 @@ const serviceOptions = [
   "Video Production",
 ];
 
-const projectTypeOptions = {
-  "Website Development": [
-    "Business Website",
-    "E-commerce Store",
-    "Portfolio Website",
-    "Landing Page",
-  ],
-  "Branding & Logo Design": [
-    "Logo Design",
-    "Brand Identity",
-    "Rebrand / Refresh",
-    "Packaging Design",
-  ],
-  "Social Media Marketing": [
-    "Content Creation",
-    "Advertising Campaign",
-    "Channel Management",
-    "Influencer Marketing",
-  ],
-  "SEO Services": [
-    "Local SEO",
-    "Technical SEO",
-    "Content SEO",
-    "SEO Audit",
-  ],
-  "Video Production": [
-    "Explainer Video",
-    "Social Media Video",
-    "Brand Film",
-    "Product Video",
-  ],
+const PROJECT_TYPES = {
+  "Website Development": ["Business Website", "E-commerce Store", "Portfolio Website", "Landing Page"],
+  "Branding & Logo Design": ["Logo Design", "Brand Identity", "Rebrand / Refresh", "Packaging Design"],
+  "Social Media Marketing": ["Content Creation", "Advertising Campaign", "Channel Management", "Influencer Marketing"],
+  "SEO Services": ["Local SEO", "Technical SEO", "Content SEO", "SEO Audit"],
+  "Video Production": ["Explainer Video", "Social Media Video", "Brand Film", "Product Video"],
 };
 
+const BUDGETS = ["Under ₹25k", "₹25k – ₹75k", "₹75k – ₹2 lakh", "₹2 lakh +", "Not sure yet"];
+const TIMELINES = ["Immediately", "Within 1 month", "Within 3 months", "Just exploring"];
+const NEXT_STEPS = ["Book a free consultation", "Request a proposal", "Talk to an expert"];
 
-const timelineOptions = [
-  "Immediately",
-  "Within 1 Month",
-  "Within 3 Months",
-  "Just Exploring",
-];
+const STEPS = ["service", "projectType", "budget", "timeline", "nextStep", "contact", "done"];
+const GUIDED_STEPS = 6; // service … contact
 
-const consultationOptions = [
-  "Book Consultation",
-  "Request Proposal",
-  "Talk to Expert",
-];
+const QUESTIONS = {
+  service: "What can we help you with?",
+  projectType: (a) => `Great choice. What kind of ${a.service?.toLowerCase() || "project"} do you need?`,
+  budget: "Roughly what budget do you have in mind?",
+  timeline: "How soon would you like to start?",
+  nextStep: "How would you like to continue with our team?",
+  contact: "Almost done — where can our team reach you?",
+};
 
-const initialMessage = {
+const optionsFor = (step, answers) => {
+  if (step === "service") return SERVICES;
+  if (step === "projectType") return PROJECT_TYPES[answers.service] || ["Small project", "Medium project", "Large project"];
+  if (step === "budget") return BUDGETS;
+  if (step === "timeline") return TIMELINES;
+  if (step === "nextStep") return NEXT_STEPS;
+  return [];
+};
+
+const questionText = (step, answers) => {
+  const q = QUESTIONS[step];
+  return typeof q === "function" ? q(answers) : q;
+};
+
+const STORE_KEY = "adway-chat-v2";
+const SEEN_KEY = "adway-chat-seen";
+
+const greeting = () => ({
+  id: 1,
   role: "bot",
-  text: "👋 Welcome to Adway Creations. What service are you interested in?",
-  options: serviceOptions,
+  text: "Hi 👋 I'm the Adway assistant. Tell me a little about your project and our team will get back to you — it takes under a minute.",
+});
+
+const freshState = () => ({
+  messages: [greeting(), { id: 2, role: "bot", text: QUESTIONS.service }],
+  step: "service",
+  answers: {},
+  history: [],
+});
+
+const readStore = () => {
+  try {
+    const raw = sessionStorage.getItem(STORE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.messages?.length && STEPS.includes(parsed.step)) return { ...parsed, history: [] };
+    }
+  } catch {
+    /* start fresh */
+  }
+  return freshState();
 };
+
+const readSeen = () => {
+  try {
+    return localStorage.getItem(SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+const EMPTY_CONTACT = { name: "", business: "", email: "", phone: "", requirements: "" };
+
+let msgId = 100;
+const nextId = () => ++msgId;
 
 export default function ChatBot() {
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState([initialMessage]);
-  const [stage, setStage] = useState("service");
-  const [selectedService, setSelectedService] = useState("");
-  const [selectedProjectType, setSelectedProjectType] = useState("");
-  const [selectedTimeline, setSelectedTimeline] = useState("");
-  const [contact, setContact] = useState({
-    name: "",
-    business: "",
-    email: "",
-    phone: "",
-    requirements: "",
-  });
-  const [contactSubmitted, setContactSubmitted] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
-  const messagesEndRef = useRef(null);
+  const [seen, setSeen] = useState(readSeen);
+  const [chat, setChat] = useState(readStore);
+  const [typing, setTyping] = useState(false);
+  const [input, setInput] = useState("");
+  const [contact, setContact] = useState(EMPTY_CONTACT);
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+
+  const scrollRef = useRef(null);
   const inputRef = useRef(null);
+  const panelRef = useRef(null);
+  const launcherRef = useRef(null);
 
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isTyping]);
+  const { messages, step, answers } = chat;
 
+  // Persist the conversation for this browser tab (contact details are not stored).
   useEffect(() => {
-    if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 300);
+    try {
+      const { messages: m, step: s, answers: a } = chat;
+      sessionStorage.setItem(STORE_KEY, JSON.stringify({ messages: m, step: s, answers: a }));
+    } catch {
+      /* not persisted */
     }
-  }, [isOpen]);
+  }, [chat]);
 
-  const appendUserMessage = (text) => {
-    setMessages((prev) => [...prev, { role: "user", text }]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages, typing, step, submitError]);
+
+  const open = () => {
+    setIsOpen(true);
+    if (!seen) {
+      setSeen(true);
+      try {
+        localStorage.setItem(SEEN_KEY, "1");
+      } catch {
+        /* fine */
+      }
+    }
   };
 
-  const appendBotMessage = (text, options = []) => {
-    setMessages((prev) => [...prev, { role: "bot", text, options }]);
+  const close = useCallback(() => {
+    setIsOpen(false);
+    launcherRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("keydown", onKey);
+    const t = setTimeout(() => inputRef.current?.focus(), 250);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      clearTimeout(t);
+    };
+  }, [isOpen, close]);
+
+  const botSay = (text, delay = 450) =>
+    new Promise((resolve) => {
+      setTyping(true);
+      setTimeout(() => {
+        setTyping(false);
+        setChat((c) => ({ ...c, messages: [...c.messages, { id: nextId(), role: "bot", text }] }));
+        resolve();
+      }, delay);
+    });
+
+  /* Answer the current guided step */
+  const answer = async (value) => {
+    if (typing) return;
+    const idx = STEPS.indexOf(step);
+    const nextStep = STEPS[idx + 1];
+    const nextAnswers = { ...answers, [step]: value };
+    setChat((c) => ({
+      history: [...c.history, { messages: c.messages, step: c.step, answers: c.answers }],
+      messages: [...c.messages, { id: nextId(), role: "user", text: value }],
+      step: nextStep,
+      answers: nextAnswers,
+    }));
+    await botSay(questionText(nextStep, nextAnswers));
   };
 
-  const handleOptionSelect = (option) => {
-    appendUserMessage(option);
-    setIsTyping(true);
-
-    setTimeout(() => {
-      setIsTyping(false);
-
-      if (stage === "service") {
-        setSelectedService(option);
-        const followUp = projectTypeOptions[option] || ["Small Project", "Medium Project", "Large Project"];
-        appendBotMessage(
-          `Great choice! What type of ${option.toLowerCase()} do you need?`,
-          followUp,
-        );
-        setStage("projectType");
-        return;
-      }
-
-      if (stage === "projectType") {
-        setSelectedProjectType(option);
-
-        appendBotMessage(
-          "How soon would you like to start?",
-          timelineOptions
-        );
-
-        setStage("timeline");
-        return;
-      }
-
-      
-
-      if (stage === "timeline") {
-        setSelectedTimeline(option);
-        appendBotMessage(
-          "Please enter your name, business name, email, phone number and a brief project summary so our team can contact you.",
-        );
-        setStage("contact");
-        return;
-      }
-
-      if (stage === "consultation") {
-        appendBotMessage(
-          "Thank you for choosing Adway Creations. Our team will reach out shortly with the next steps.",
-        );
-        setStage("done");
-        return;
-      }
-    }, 500);
+  const goBack = () => {
+    setChat((c) => {
+      if (!c.history.length) return c;
+      const prev = c.history[c.history.length - 1];
+      return { ...prev, history: c.history.slice(0, -1) };
+    });
+    setSubmitError("");
   };
 
-  const handleContactChange = (field, value) => {
-    setContact((prev) => ({ ...prev, [field]: value }));
+  const restart = () => {
+    setChat(freshState());
+    setContact(EMPTY_CONTACT);
+    setErrors({});
+    setSubmitError("");
+    setInput("");
   };
 
-  const handleContactSubmit = async (event) => {
-    event.preventDefault();
-    if (!contact.name || !contact.phone || !contact.email) {
+  /* Free-text: either picks an option or asks the assistant a question */
+  const sendText = async (e) => {
+    e?.preventDefault();
+    const text = input.trim();
+    if (!text || typing) return;
+    setInput("");
+
+    const match = optionsFor(step, answers).find((o) => o.toLowerCase() === text.toLowerCase());
+    if (match) {
+      answer(match);
       return;
     }
 
-    const summary = `Name: ${contact.name}, Business: ${contact.business || "N/A"}, Email: ${contact.email}, Phone: ${contact.phone}, Requirements: ${contact.requirements || "N/A"}`;
-    appendUserMessage(summary);
-    setContactSubmitted(true);
-    setIsTyping(true);
-
+    const apiHistory = messages
+      .slice(-8)
+      .map((m) => ({ role: m.role === "bot" ? "assistant" : "user", content: m.text }));
+    setChat((c) => ({ ...c, messages: [...c.messages, { id: nextId(), role: "user", text }] }));
+    setTyping(true);
+    let reply;
     try {
-      const payload = {
-        service: selectedService,
-        projectType: selectedProjectType,
-        timeline: selectedTimeline,
-        contact,
-      };
-
-      const response = await fetch(`${API}/api/chat-enquiries`, {
+      const res = await fetch(`${API}/api/chatbot`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, history: apiHistory }),
       });
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error || "Failed to submit inquiry");
-      }
-
-      const data = await response.json();
-      appendBotMessage(
-        "Thanks! Your inquiry has been sent. Would you like a free consultation with our team?",
-        consultationOptions,
-      );
-      setStage("consultation");
-    } catch (error) {
-      console.error("Chat enquiry submit failed:", error);
-      appendBotMessage(
-        "Something went wrong while saving your inquiry. Please try again or contact us directly.",
-      );
-      setContactSubmitted(false);
-      setStage("contact");
-    } finally {
-      setIsTyping(false);
+      const data = await res.json().catch(() => ({}));
+      reply = res.ok && data.reply ? data.reply : null;
+    } catch {
+      reply = null;
+    }
+    // Buttons are rendered by the widget, so drop any "[Option]" lines from the reply.
+    reply = (reply || "Sorry, I couldn't answer that right now. Our team can help — just finish the quick steps below.")
+      .replace(/^\s*\[[^\]]+\]\s*$/gm, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    setTyping(false);
+    setChat((c) => ({ ...c, messages: [...c.messages, { id: nextId(), role: "bot", text: reply }] }));
+    if (step !== "done") {
+      await botSay(step === "contact" ? "Whenever you're ready, fill in your details below." : `Back to your enquiry — ${questionText(step, answers).charAt(0).toLowerCase()}${questionText(step, answers).slice(1)}`, 600);
     }
   };
 
-  const showContactForm = stage === "contact" && !contactSubmitted;
+  /* Contact form */
+  const validate = () => {
+    const next = {};
+    if (!contact.name.trim()) next.name = "Please enter your name";
+    if (!/^\S+@\S+\.\S+$/.test(contact.email.trim())) next.email = "Enter a valid email";
+    if (contact.phone.replace(/\D/g, "").length < 7) next.phone = "Enter a valid phone number";
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  };
+
+  const submitContact = async (e) => {
+    e.preventDefault();
+    if (submitting || !validate()) return;
+    setSubmitting(true);
+    setSubmitError("");
+
+    const requirements = [contact.requirements.trim(), answers.nextStep && `Preferred next step: ${answers.nextStep}`]
+      .filter(Boolean)
+      .join("\n\n");
+
+    try {
+      const res = await fetch(`${API}/api/chat-enquiries`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          service: answers.service,
+          projectType: answers.projectType,
+          budget: answers.budget,
+          timeline: answers.timeline,
+          contact: {
+            name: contact.name.trim(),
+            business: contact.business.trim(),
+            email: contact.email.trim(),
+            phone: contact.phone.trim(),
+            requirements,
+          },
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Couldn't send your enquiry");
+      }
+      const firstName = contact.name.trim().split(/\s+/)[0];
+      setChat((c) => ({
+        history: [],
+        answers: { ...c.answers, name: contact.name.trim() },
+        step: "done",
+        messages: [
+          ...c.messages,
+          { id: nextId(), role: "user", text: `${contact.name.trim()} · ${contact.email.trim()} · ${contact.phone.trim()}` },
+          { id: nextId(), role: "bot", kind: "success", text: `Thanks, ${firstName}! Your enquiry is with our team. We'll get back to you within one working day.` },
+        ],
+      }));
+      setContact(EMPTY_CONTACT);
+    } catch (err) {
+      setSubmitError(
+        err.message === "Failed to fetch"
+          ? "You seem to be offline. Check your connection and try again."
+          : `${err.message}. Please try again, or call us using the phone button.`,
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const options = typing ? [] : optionsFor(step, answers);
+  const stepIndex = Math.min(STEPS.indexOf(step), GUIDED_STEPS);
+  const progress = step === "done" ? 100 : Math.round((stepIndex / GUIDED_STEPS) * 100);
+  const canGoBack = chat.history.length > 0 && step !== "done" && !typing;
+
+  const field = (name, props) => (
+    <div>
+      <input
+        {...props}
+        value={contact[name]}
+        onChange={(e) => {
+          setContact((c) => ({ ...c, [name]: e.target.value }));
+          if (errors[name]) setErrors((er) => ({ ...er, [name]: undefined }));
+        }}
+        aria-invalid={!!errors[name]}
+        className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-black placeholder:text-black/35 outline-none transition-colors focus:border-black ${errors[name] ? "border-rose-400" : "border-black/12"}`}
+      />
+      {errors[name] && <p className="mt-1 text-[11px] text-rose-600">{errors[name]}</p>}
+    </div>
+  );
 
   return (
     <>
+      {/* Panel */}
       <div
-        className={`fixed z-[9999] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] bottom-44 right-4 sm:right-6 w-[calc(100vw-2rem)] sm:w-[400px] max-h-[70vh] sm:max-h-[520px] ${isOpen
-          ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
-          : "opacity-0 translate-y-8 scale-95 pointer-events-none"
-          }`}
+        ref={panelRef}
+        role="dialog"
+        aria-modal="false"
+        aria-label="Adway chat assistant"
+        className={`fixed z-[9999] origin-bottom-right transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]
+          inset-0 sm:inset-auto sm:bottom-28 sm:right-6 sm:w-[390px]
+          ${isOpen ? "pointer-events-auto opacity-100 translate-y-0 sm:scale-100" : "pointer-events-none opacity-0 translate-y-6 sm:scale-95"}`}
       >
-        <div className="flex flex-col bg-white border border-black/10 rounded-2xl shadow-2xl shadow-black/10 overflow-hidden h-[70vh] sm:h-[520px]">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-black/10 bg-white">
+        <div className="flex h-full flex-col overflow-hidden bg-white text-black shadow-2xl shadow-black/30 sm:h-[600px] sm:max-h-[calc(100vh-9rem)] sm:rounded-3xl sm:border sm:border-black/10">
+          {/* Header */}
+          <div className="relative bg-black px-4 pb-4 pt-4 text-white sm:px-5">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 bg-black rounded-full flex items-center justify-center">
-                <Bot className="w-5 h-5 text-white" />
+              <div className="relative">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-[17px] font-bold text-black">a</div>
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-black bg-emerald-400" />
               </div>
-              <div>
-                <p className="text-sm font-semibold text-black leading-tight">Adway Assistant</p>
-                <p className="text-[11px] text-black/60 font-medium">Guided lead generation</p>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-tight">Adway Assistant</p>
+                <p className="text-[11px] text-white/55">Usually replies within a working day</p>
               </div>
+              <button
+                type="button"
+                onClick={restart}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-white/55 transition-colors hover:bg-white/10 hover:text-white"
+                aria-label="Start over"
+                title="Start over"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={close}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-white/55 transition-colors hover:bg-white/10 hover:text-white"
+                aria-label="Close chat"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <button
-              onClick={() => setIsOpen(false)}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-black/50 hover:text-black hover:bg-black/5 transition-all"
-              aria-label="Close chat"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {/* Progress */}
+            <div className="mt-4 h-[3px] overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+              <div className="h-full rounded-full bg-white transition-all duration-500" style={{ width: `${progress}%` }} />
+            </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 scrollbar-thin bg-white">
-            {messages.map((msg, index) => (
-              <div
-                key={index}
-                className={`flex gap-2.5 ${msg.role === "user" ? "flex-row-reverse" : "flex-row"}`}
-              >
-                <div
-                  className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center mt-0.5 ${msg.role === "bot" ? "bg-black" : "bg-black/90"
+          {/* Messages */}
+          <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto bg-[#f6f6f4] px-4 py-5" aria-live="polite" data-lenis-prevent>
+            {messages.map((m) =>
+              m.kind === "success" ? (
+                <div key={m.id} className="chat-msg-in rounded-2xl border border-black/10 bg-white p-4">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-black">
+                      <Check className="h-4 w-4 text-white" />
+                    </span>
+                    <p className="text-sm font-semibold">Enquiry sent</p>
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-black/70">{m.text}</p>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-black/[0.03] p-3 text-xs">
+                    {[
+                      ["Service", answers.service],
+                      ["Project", answers.projectType],
+                      ["Budget", answers.budget],
+                      ["Timeline", answers.timeline],
+                    ].map(([k, v]) => (
+                      <div key={k} className="min-w-0">
+                        <dt className="text-black/45">{k}</dt>
+                        <dd className="truncate font-medium">{v || "—"}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ) : (
+                <div key={m.id} className={`chat-msg-in flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                  <div
+                    className={`max-w-[85%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                      m.role === "user" ? "rounded-br-md bg-black text-white" : "rounded-bl-md bg-white text-black shadow-sm shadow-black/[0.04]"
                     }`}
-                >
-                  {msg.role === "bot" ? (
-                    <Bot className="w-3.5 h-3.5 text-white font-medium" />
-                  ) : (
-                    <User className="w-3.5 h-3.5 text-white font-medium" />
-                  )}
-                </div>
-
-                <div
-                  className={`max-w-[80%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${msg.role === "bot"
-                    ? "bg-black/5 text-black rounded-tl-sm"
-                    : "bg-black text-white rounded-tr-sm"
-                    }`}
-                >
-                  {msg.text}
-                </div>
-              </div>
-            ))}
-
-            {isTyping && (
-              <div className="flex gap-2.5">
-                <div className="shrink-0 w-7 h-7 rounded-full bg-black flex items-center justify-center mt-0.5">
-                  <Bot className="w-3.5 h-3.5 text-white" />
-                </div>
-                <div className="bg-black/5 px-4 py-3 rounded-2xl rounded-tl-sm">
-                  <div className="flex gap-1.5">
-                    <span className="w-2 h-2 bg-black/50 rounded-full animate-bounce [animation-delay:0ms]" />
-                    <span className="w-2 h-2 bg-black/50 rounded-full animate-bounce [animation-delay:150ms]" />
-                    <span className="w-2 h-2 bg-black/50 rounded-full animate-bounce [animation-delay:300ms]" />
+                  >
+                    {m.text}
                   </div>
                 </div>
+              ),
+            )}
+
+            {typing && (
+              <div className="chat-msg-in flex justify-start" aria-label="Assistant is typing">
+                <div className="flex gap-1 rounded-2xl rounded-bl-md bg-white px-4 py-3.5 shadow-sm shadow-black/[0.04]">
+                  {[0, 150, 300].map((d) => (
+                    <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-black/40" style={{ animationDelay: `${d}ms` }} />
+                  ))}
+                </div>
               </div>
             )}
 
-            <div ref={messagesEndRef} />
-          </div>
+            {/* Guided options */}
+            {options.length > 0 && (
+              <div className="chat-msg-in flex flex-wrap gap-2 pt-1">
+                {options.map((o) => (
+                  <button
+                    key={o}
+                    type="button"
+                    onClick={() => answer(o)}
+                    className="rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-medium text-black transition-all hover:-translate-y-0.5 hover:border-black hover:bg-black hover:text-white active:scale-95"
+                  >
+                    {o}
+                  </button>
+                ))}
+              </div>
+            )}
 
-          <div className="px-4 py-3 border-t border-black/10 bg-white">
-            {showContactForm ? (
-              <form onSubmit={handleContactSubmit} className="space-y-3">
-                <div className="grid gap-3">
-                  <input
-                    type="text"
-                    value={contact.name}
-                    onChange={(e) => handleContactChange("name", e.target.value)}
-                    placeholder="Name"
-                    className="w-full px-4 py-3 rounded-xl bg-white border border-black/10 text-black placeholder:text-black/40 focus:outline-none"
-                    required
-                  />
-                  <input
-                    type="text"
-                    value={contact.business}
-                    onChange={(e) => handleContactChange("business", e.target.value)}
-                    placeholder="Business Name"
-                    className="w-full px-4 py-3 rounded-xl bg-white border border-black/10 text-black placeholder:text-black/40 focus:outline-none"
-                  />
-                  <input
-                    type="email"
-                    value={contact.email}
-                    onChange={(e) => handleContactChange("email", e.target.value)}
-                    placeholder="Email"
-                    className="w-full px-4 py-3 rounded-xl bg-white border border-black/10 text-black placeholder:text-black/40 focus:outline-none"
-                    required
-                  />
-                  <input
-                    type="tel"
-                    value={contact.phone}
-                    onChange={(e) => handleContactChange("phone", e.target.value)}
-                    placeholder="Phone Number"
-                    className="w-full px-4 py-3 rounded-xl bg-white border border-black/10 text-black placeholder:text-black/40 focus:outline-none"
-                    required
-                  />
-                  <textarea
-                    value={contact.requirements}
-                    onChange={(e) => handleContactChange("requirements", e.target.value)}
-                    placeholder="Project requirements"
-                    rows={3}
-                    className="w-full px-4 py-3 rounded-xl bg-white border border-black/10 text-black placeholder:text-black/40 focus:outline-none resize-none"
-                  />
+            {/* Contact form */}
+            {step === "contact" && !typing && (
+              <form onSubmit={submitContact} noValidate className="chat-msg-in space-y-2.5 rounded-2xl border border-black/10 bg-white p-3.5">
+                {field("name", { placeholder: "Your name *", autoComplete: "name" })}
+                {field("business", { placeholder: "Business name (optional)", autoComplete: "organization" })}
+                <div className="grid grid-cols-1 gap-2.5 min-[400px]:grid-cols-2 sm:grid-cols-1">
+                  {field("email", { type: "email", placeholder: "Email *", autoComplete: "email", inputMode: "email" })}
+                  {field("phone", { type: "tel", placeholder: "Phone / WhatsApp *", autoComplete: "tel", inputMode: "tel" })}
                 </div>
+                <textarea
+                  value={contact.requirements}
+                  onChange={(e) => setContact((c) => ({ ...c, requirements: e.target.value }))}
+                  placeholder="Anything else we should know? (optional)"
+                  rows={2}
+                  className="w-full resize-none rounded-xl border border-black/12 bg-white px-3.5 py-2.5 text-sm text-black placeholder:text-black/35 outline-none focus:border-black"
+                />
+                {submitError && (
+                  <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                    {submitError}
+                  </p>
+                )}
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white hover:bg-black/90 transition"
+                  disabled={submitting}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-black px-4 py-3 text-sm font-semibold text-white transition hover:bg-black/85 disabled:opacity-60"
                 >
-                  Submit Contact Details
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  {submitting ? "Sending…" : "Send enquiry"}
                 </button>
+                <p className="text-center text-[10px] text-black/40">We only use your details to reply to this enquiry.</p>
               </form>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {messages
-                  .filter((msg) => msg.role === "bot" && msg.options)
-                  .slice(-1)[0]
-                  ?.options?.map((option) => (
-                    <button
-                      key={option}
-                      onClick={() => handleOptionSelect(option)}
-                      className="px-3 py-2 border border-black/10 text-black font-medium rounded-full text-xs hover:text-white hover:bg-black transition"
-                    >
-                      {option}
-                    </button>
-                  ))}
+            )}
+
+            {/* Done */}
+            {step === "done" && !typing && (
+              <div className="chat-msg-in flex flex-wrap gap-2 pt-1">
+                <a
+                  href="/portfolio"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-medium text-black transition-colors hover:border-black hover:bg-black hover:text-white"
+                >
+                  See our work <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={restart}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-medium text-black transition-colors hover:border-black hover:bg-black hover:text-white"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> New enquiry
+                </button>
               </div>
             )}
+          </div>
+
+          {/* Composer */}
+          <div className="border-t border-black/[0.08] bg-white px-3 py-3">
+            {canGoBack && (
+              <button
+                type="button"
+                onClick={goBack}
+                className="mb-2 ml-1 inline-flex items-center gap-1 text-[11px] font-medium text-black/45 transition-colors hover:text-black"
+              >
+                <ArrowLeft className="h-3 w-3" /> Change last answer
+              </button>
+            )}
+            <form onSubmit={sendText} className="flex items-center gap-2">
+              <input
+                ref={inputRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder={step === "done" ? "Ask us anything…" : "Type a question or pick an option…"}
+                className="h-11 flex-1 rounded-full border border-black/10 bg-[#f6f6f4] px-4 text-sm text-black placeholder:text-black/40 outline-none transition-colors focus:border-black focus:bg-white"
+                aria-label="Message"
+                maxLength={500}
+              />
+              <button
+                type="submit"
+                disabled={!input.trim() || typing}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black text-white transition-all hover:bg-black/85 active:scale-95 disabled:bg-black/15"
+                aria-label="Send message"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
           </div>
         </div>
       </div>
 
-      <div className="fixed z-[30] bottom-20 sm:bottom-10 right-4 sm:right-10">
-        {!isOpen && (
-          <span className="absolute -top-1 -right-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white ">
-            3
+      {/* Launcher */}
+      <div className={`fixed bottom-20 right-4 z-[30] sm:bottom-10 sm:right-10 ${isOpen ? "max-sm:hidden" : ""}`}>
+        {!seen && !isOpen && (
+          <span className="chat-msg-in pointer-events-none absolute bottom-full right-0 mb-3 hidden whitespace-nowrap rounded-2xl rounded-br-md bg-white px-3.5 py-2 text-xs font-medium text-black shadow-xl shadow-black/20 sm:block">
+            Planning a project? Let's talk 👋
           </span>
         )}
         <button
-          onClick={() => setIsOpen(!isOpen)}
+          ref={launcherRef}
+          type="button"
+          onClick={() => (isOpen ? close() : open())}
           aria-label={isOpen ? "Close chat" : "Open chat"}
-          className={`relative flex h-[55px] w-[55px] items-center justify-center rounded-full transition-all duration-300 ease-out overflow-visible ${isOpen
-            ? "scale-90 border border-white bg-black hover:bg-violet-600"
-            : "border border-violet-500/10 bg-violet-600 hover:bg-violet-600/30"
-            }`}
+          aria-expanded={isOpen}
+          className="group relative flex h-14 w-14 items-center justify-center rounded-full border border-white/25 bg-black text-white shadow-xl shadow-black/40 transition-all duration-300 hover:scale-105 active:scale-95"
         >
-          {!isOpen && (
+          {!isOpen && !seen && (
             <>
-              <span className="absolute -inset-2 rounded-full animate-spin [animation-duration:5s]">
-                <span className="absolute inset-0 rounded-full border border-violet-500/20" />
-                <span className="absolute top-0 left-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-violet-400 shadow-[0_0_12px_rgba(167,139,250,0.9)]" />
-              </span>
-              <span className="absolute -inset-2 rounded-full animate-spin [animation-duration:2s]">
-                <span className="absolute inset-0 rounded-full border-2 border-transparent border-t-white/80 border-r-white/80" />
-              </span>
-              <span className="absolute -inset-3 rounded-full animate-spin [animation-duration:8s] [animation-direction:reverse]">
-                <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-indigo-400 shadow-[0_0_8px_rgba(129,140,248,0.8)]" />
-              </span>
+              <span className="chat-ping absolute inset-0 rounded-full border border-white/40" />
+              <span className="absolute right-0.5 top-0.5 h-3 w-3 rounded-full border-2 border-black bg-white" />
             </>
           )}
-          <span className="relative z-10">
-            {isOpen ? (
-              <X className="h-[22px] w-[22px] text-white" strokeWidth={2.5} />
-            ) : (
-              <MessageCircle className="h-[26px] w-[26px] text-white" />
-            )}
+          <span className={`transition-transform duration-300 ${isOpen ? "rotate-90" : ""}`}>
+            {isOpen ? <X className="h-6 w-6" strokeWidth={2.25} /> : <MessageCircle className="h-6 w-6" />}
           </span>
         </button>
       </div>

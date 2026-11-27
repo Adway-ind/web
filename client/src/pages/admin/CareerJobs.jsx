@@ -1,6 +1,23 @@
-import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Plus, Trash2, ClipboardList, MapPin, Clock } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import {
+  PageHeader,
+  Card,
+  Button,
+  IconButton,
+  SearchInput,
+  Badge,
+  EmptyState,
+  Skeleton,
+  Field,
+  Input,
+  Textarea,
+  Select,
+} from "../../components/admin/ui";
+import Drawer from "../../components/admin/Drawer";
+import { useConfirm, useToast } from "../../components/admin/feedback";
 
 const initialForm = {
   category: "",
@@ -10,224 +27,223 @@ const initialForm = {
   description: "",
 };
 
+const TYPES = ["Full-time", "Part-time", "Contract", "Internship"];
+
 export default function CareerJobs() {
   const { authFetch } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [params, setParams] = useSearchParams();
+
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState({});
   const [form, setForm] = useState(initialForm);
+  const [search, setSearch] = useState(() => params.get("q") || "");
+  const formOpen = params.get("new") === "1";
 
-  useEffect(() => {
-    loadJobs();
-  }, []);
-
-  const loadJobs = async () => {
-    setLoading(true);
-    setError("");
+  const loadJobs = useCallback(async () => {
     try {
       const data = await authFetch("/api/admin/careers");
       setCategories(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err.message || "Failed to load career jobs.");
+      toast.error("Couldn't load jobs", err.message);
     } finally {
       setLoading(false);
     }
+  }, [authFetch, toast]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load data on mount
+    loadJobs();
+  }, [loadJobs]);
+
+  const setFormOpen = (open) => {
+    const next = new URLSearchParams(params);
+    if (open) next.set("new", "1");
+    else next.delete("new");
+    setParams(next, { replace: true });
+    if (!open) setErrors({});
   };
 
   const handleChange = (field) => (event) => {
     setForm((prev) => ({ ...prev, [field]: event.target.value }));
+    setErrors((prev) => ({ ...prev, [field]: undefined }));
   };
 
   const handleSubmit = async (event) => {
-    event.preventDefault();
-    setError("");
-
-    if (!form.category.trim() || !form.title.trim() || !form.location.trim() || !form.type.trim() || !form.description.trim()) {
-      setError("Please fill in every field before saving.");
-      return;
-    }
+    event?.preventDefault();
+    const nextErrors = {};
+    Object.keys(initialForm).forEach((k) => {
+      if (!String(form[k]).trim()) nextErrors[k] = "Required";
+    });
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
 
     setSaving(true);
     try {
-      await authFetch("/api/admin/careers", {
-        method: "POST",
-        body: JSON.stringify(form),
-      });
+      await authFetch("/api/admin/careers", { method: "POST", body: JSON.stringify(form) });
+      toast.success("Job published", `${form.title} is live on the Careers page.`);
       setForm(initialForm);
+      setFormOpen(false);
       await loadJobs();
     } catch (err) {
-      setError(err.message || "Unable to save the job.");
+      toast.error("Couldn't save the job", err.message);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (id, title) => {
-    if (!window.confirm(`Delete "${title}"?`)) {
-      return;
-    }
-    setError("");
-
+  const handleDelete = async (role) => {
+    const ok = await confirm({
+      title: `Delete “${role.title}”?`,
+      message: "It will be removed from the public Careers page.",
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      await authFetch("/api/admin/careers", {
-        method: "DELETE",
-        body: JSON.stringify({ id }),
-      });
+      await authFetch("/api/admin/careers", { method: "DELETE", body: JSON.stringify({ id: role.id }) });
+      toast.success("Job deleted");
       await loadJobs();
     } catch (err) {
-      setError(err.message || "Unable to delete the job.");
+      toast.error("Couldn't delete the job", err.message);
     }
   };
 
-  return (
-    <div className="space-y-10">
-      <div className="rounded-[32px] border border-white/10 bg-neutral-950 p-8 shadow-xl shadow-black/20">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-sm uppercase tracking-[0.25em] text-white/40 font-medium mb-2 mt-[50px]">
-              Career management
-            </p>
-            <h1 className="text-3xl font-semibold text-white">Add a new career opening</h1>
-            <p className="mt-3 text-white/50 max-w-2xl">
-              Create or update job roles shown on the public Career page. Categories are auto-created when needed.
-            </p>
-          </div>
-          <div className="rounded-3xl border border-white/10 bg-black/40 px-5 py-4 text-sm text-white/60">
-            {loading ? "Loading jobs…" : `${categories.length} categories in the system`}
-          </div>
-        </div>
+  const totalRoles = categories.reduce((sum, cat) => sum + (cat.roles?.length || 0), 0);
 
-        <form onSubmit={handleSubmit} className="mt-8 grid gap-4 lg:grid-cols-2">
-          <div>
-            <label className="block text-sm font-medium text-white/70 mb-2">Category</label>
-            <input
-              type="text"
+  const visible = useMemo(() => {
+    const q = search.toLowerCase();
+    if (!q) return categories;
+    return categories
+      .map((cat) => ({
+        ...cat,
+        roles: (cat.roles || []).filter((r) =>
+          [cat.title, r.title, r.location, r.type].some((v) => String(v || "").toLowerCase().includes(q)),
+        ),
+      }))
+      .filter((cat) => cat.roles.length);
+  }, [categories, search]);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Careers"
+        description={`${totalRoles} open roles in ${categories.length} categories on the public Careers page`}
+        actions={
+          <Button variant="primary" icon={Plus} onClick={() => setFormOpen(true)}>
+            New job
+          </Button>
+        }
+      />
+
+      <SearchInput value={search} onChange={setSearch} placeholder="Search roles, categories, locations…" className="max-w-md" />
+
+      {loading ? (
+        <div className="space-y-4">
+          <Skeleton className="h-36" />
+          <Skeleton className="h-36" />
+        </div>
+      ) : visible.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={ClipboardList}
+            title={categories.length ? "No roles match" : "No open roles yet"}
+            description={categories.length ? "Try a different search." : "Post your first job and it'll appear on the Careers page."}
+            action={!categories.length && <Button variant="primary" icon={Plus} onClick={() => setFormOpen(true)}>New job</Button>}
+          />
+        </Card>
+      ) : (
+        <div className="admin-stagger space-y-4">
+          {visible.map((category) => (
+            <Card key={category.title} className="p-2">
+              <div className="flex items-center justify-between px-3 pb-2 pt-3">
+                <h3 className="text-sm font-semibold text-white">{category.title}</h3>
+                <Badge>{category.roles.length} role{category.roles.length === 1 ? "" : "s"}</Badge>
+              </div>
+              <div className="space-y-1">
+                {category.roles.map((role) => (
+                  <div
+                    key={`${category.title}-${role.id}`}
+                    className="group flex items-start gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-white/[0.03]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-white">{role.title}</p>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-white/45">
+                        <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{role.location}</span>
+                        <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{role.type}</span>
+                      </p>
+                      {role.description && (
+                        <p className="mt-2 line-clamp-2 text-sm text-white/45">{role.description}</p>
+                      )}
+                    </div>
+                    <IconButton
+                      icon={Trash2}
+                      label={`Delete ${role.title}`}
+                      tone="danger"
+                      onClick={() => handleDelete(role)}
+                      className="sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
+                    />
+                  </div>
+                ))}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Drawer
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title="New job opening"
+        subtitle="Shown on the public Careers page right after you publish."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setFormOpen(false)}>Cancel</Button>
+            <Button variant="primary" icon={Plus} loading={saving} onClick={handleSubmit}>
+              Publish job
+            </Button>
+          </>
+        }
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Field label="Category" required error={errors.category} hint="Pick an existing one or type a new name.">
+            <Input
+              list="career-categories"
               value={form.category}
               onChange={handleChange("category")}
               placeholder="Business Development"
-              className="w-full rounded-3xl border border-white/10 bg-black/60 px-4 py-3 text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+              autoFocus
             />
+            <datalist id="career-categories">
+              {categories.map((c) => <option key={c.title} value={c.title} />)}
+            </datalist>
+          </Field>
+          <Field label="Role title" required error={errors.title}>
+            <Input value={form.title} onChange={handleChange("title")} placeholder="Senior Brand Designer" />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Location" required error={errors.location}>
+              <Input value={form.location} onChange={handleChange("location")} placeholder="Remote / Kochi" />
+            </Field>
+            <Field label="Type" required>
+              <Select value={form.type} onChange={handleChange("type")}>
+                {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </Select>
+            </Field>
           </div>
-
-          <div>
-            <label className="block text-sm font-medium text-white/70 mb-2">Role title</label>
-            <input
-              type="text"
-              value={form.title}
-              onChange={handleChange("title")}
-              placeholder="Senior Brand Designer"
-              className="w-full rounded-3xl border border-white/10 bg-black/60 px-4 py-3 text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-white/70 mb-2">Location</label>
-            <input
-              type="text"
-              value={form.location}
-              onChange={handleChange("location")}
-              placeholder="Remote / New York"
-              className="w-full rounded-3xl border border-white/10 bg-black/60 px-4 py-3 text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-white/70 mb-2">Position type</label>
-            <select
-              value={form.type}
-              onChange={handleChange("type")}
-              className="w-full rounded-3xl border border-white/10 bg-black/60 px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-violet-500/30"
-            >
-              <option value="Full-time">Full-time</option>
-              <option value="Part-time">Part-time</option>
-              <option value="Contract">Contract</option>
-              <option value="Internship">Internship</option>
-            </select>
-          </div>
-
-          <div className="sm:col-span-2">
-            <label className="block text-sm font-medium text-white/70 mb-2">Role description</label>
-            <textarea
+          <Field label="Description" required error={errors.description}>
+            <Textarea
               value={form.description}
               onChange={handleChange("description")}
-              rows={4}
-              placeholder="Describe the role, responsibilities, and ideal candidate."
-              className="w-full rounded-3xl border border-white/10 bg-black/60 px-4 py-3 text-white placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+              rows={6}
+              placeholder="Describe the role, responsibilities and ideal candidate."
             />
-          </div>
-
-          <div className="sm:col-span-2 flex flex-col gap-4 sm:flex-row sm:justify-end">
-            {error && <p className="text-sm text-rose-400">{error}</p>}
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:bg-violet-500/50"
-            >
-              <Plus className="w-4 h-4" />
-              {saving ? "Saving…" : "Add job"}
-            </button>
-          </div>
+          </Field>
+          <button type="submit" className="hidden" />
         </form>
-      </div>
-
-      <div className="rounded-[32px] border border-white/10 bg-neutral-950 p-8 shadow-xl shadow-black/20">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
-          <div>
-            <p className="text-sm uppercase tracking-[0.25em] text-white/40 font-medium mb-2">Existing openings</p>
-            <h2 className="text-2xl font-semibold text-white">Public career listings</h2>
-          </div>
-          <p className="text-sm text-white/50">
-            {categories.length} categories · {categories.reduce((sum, cat) => sum + (cat.roles?.length || 0), 0)} roles
-          </p>
-        </div>
-
-        {loading ? (
-          <div className="text-white/50">Loading available roles…</div>
-        ) : categories.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-white/10 bg-black/40 p-8 text-center text-white/50">
-            No career roles have been added yet.
-          </div>
-        ) : (
-          <div className="space-y-6">
-            {categories.map((category) => (
-              <div key={category.title} className="rounded-3xl border border-white/10 bg-black/40 p-5">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h3 className="text-lg font-semibold text-white">{category.title}</h3>
-                    <p className="text-sm text-white/50">{category.count} role{category.count === 1 ? "" : "s"}</p>
-                  </div>
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  {category.roles.map((role) => (
-                    <div
-                      key={`${category.title}-${role.title}-${role.id}`}
-                      className="flex flex-col gap-3 rounded-3xl border border-white/10 bg-white/5 p-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div>
-                        <p className="font-medium text-white">{role.title}</p>
-                        <p className="mt-1 text-sm text-white/50">{role.location} · {role.type}</p>
-                        {role.description ? (
-                          <p className="mt-2 text-sm text-white/40">{role.description}</p>
-                        ) : null}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(role.id, role.title)}
-                        className="inline-flex items-center gap-2 rounded-full border border-rose-500/20 bg-rose-500/5 px-4 py-2 text-sm text-rose-200 transition hover:bg-rose-500/10"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                        Delete
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      </Drawer>
     </div>
   );
 }

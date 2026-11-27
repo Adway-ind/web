@@ -571,12 +571,14 @@ function FeaturedPortfolio() {
   // Projects to display
   const visibleProjects = showAll ? projects : projects.slice(0, 6);
 
-  // Horizontal movement
-  const x = useTransform(
-    scrollYProgress,
-    [0, 1],
-    ["0%", "-35%"]
-  );
+  // Horizontal scroll: the card row moves left by exactly the amount it
+  // overflows the viewport, and the section is made tall enough (100vh +
+  // that distance) for the sticky panel to stay pinned while it happens.
+  // One pixel of vertical scroll moves the row one pixel sideways.
+  const trackRef = useRef(null);
+  const [scrollDistance, setScrollDistance] = useState(0);
+
+  const x = useTransform(scrollYProgress, [0, 1], [0, -scrollDistance]);
 
   const [isDesktop, setIsDesktop] = useState(window.innerWidth >= 1024);
 
@@ -614,6 +616,28 @@ function FeaturedPortfolio() {
   }, [isDesktop]);
 
   useEffect(() => {
+    const track = trackRef.current;
+    if (!isDesktop || !track) {
+      setScrollDistance(0);
+      return;
+    }
+
+    const measure = () => {
+      setScrollDistance(Math.max(0, track.scrollWidth - window.innerWidth));
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(track);
+    window.addEventListener("resize", measure);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [isDesktop, loading, projects]);
+
+  useEffect(() => {
     authFetch("/api/projects/featured")
       .then((data) => {
         setProjects(Array.isArray(data) ? data : []);
@@ -626,16 +650,19 @@ function FeaturedPortfolio() {
   }, [authFetch]);
 
   return (
-    /* Track Wrapper: Determines total scroll length (300vh allows a smooth scrolling distance) */
+    /* Track Wrapper: on desktop its height (100vh + horizontal overflow)
+       sets how long the panel stays pinned while the cards slide across. */
     <section
       ref={sectionRef}
-      className={`relative bg-black pt-24 pb-8 ${isDesktop ? "h-[100vh]" : "py-10"
-        }`}
+      className={`relative bg-black ${isDesktop ? "" : "py-10"}`}
+      style={
+        isDesktop ? { height: `calc(100vh + ${scrollDistance}px)` } : undefined
+      }
     >
       {/* Background Media & Overlays (Pinned through h-screen) */}
       <div
         className={`w-full flex flex-col justify-center ${isDesktop
-          ? "sticky top-0 h-screen overflow-hidden"
+          ? "sticky top-0 h-screen overflow-hidden pt-24 pb-8"
           : "relative min-h-screen"
           }`}
       >        {/* <video
@@ -687,6 +714,7 @@ function FeaturedPortfolio() {
             {isDesktop ? (
               <div className="w-full overflow-hidden my-auto cursor-grab active:cursor-grabbing">
                 <motion.div
+                  ref={trackRef}
                   style={{ x }}
                   className="flex gap-8 px-8 sm:px-16 md:px-32 w-max"
                 >

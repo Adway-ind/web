@@ -16,6 +16,7 @@ import BlogDetail from "./pages/BlogDetail";
 import NotFound from "./pages/NotFound";
 import ChatBot from "./components/ChatBot";
 import Loader from "./components/Loader";
+import OfflineScreen from "./components/dino/OfflineScreen";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminLogin from "./pages/admin/AdminLogin";
@@ -100,6 +101,9 @@ function App() {
             <Route path="blog" element={<AdminBlog />} />
           </Route>
         </Routes>
+
+        {/* Shown on any page when the connection drops */}
+        <OfflineScreen />
       </div>
     </AuthProvider>
   );

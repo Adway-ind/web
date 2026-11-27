@@ -76,4 +76,4 @@ server/uploads/resumes/*
 
 # Keep folders with .gitkeep
 !server/uploads/logos/.gitkeep
-!server/uploads/resumes/.gitkeep
+!server/uploads/resumes/.gitkeepclient/src.zip

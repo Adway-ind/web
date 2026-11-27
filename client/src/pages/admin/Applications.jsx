@@ -1,29 +1,40 @@
-import { useCallback, useState, useEffect } from "react";
-import { useAuth } from "../../context/AuthContext";
-import { buildApiUrl } from "../../config/api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import * as XLSX from "xlsx";
 import {
   Briefcase,
-  Search,
-  Filter,
-  Trash2,
-  Eye,
-  EyeOff,
-  ChevronDown,
   Download,
   CalendarDays,
   Clock,
   Globe2,
-  Link,
+  Link as LinkIcon,
+  Mail,
+  Phone,
+  Trash2,
+  FileText,
+  Copy,
+  ChevronRight,
 } from "lucide-react";
-import * as XLSX from "xlsx";
-
-const STATUS_COLORS = {
-  new: "bg-blue-500/15 text-blue-400",
-  reviewed: "bg-amber-500/15 text-amber-400",
-  shortlisted: "bg-violet-500/15 text-violet-400",
-  rejected: "bg-rose-500/15 text-rose-400",
-  hired: "bg-emerald-500/15 text-emerald-400",
-};
+import { useAuth } from "../../context/AuthContext";
+import { buildApiUrl } from "../../config/api";
+import {
+  PageHeader,
+  Card,
+  Button,
+  IconButton,
+  SearchInput,
+  Tabs,
+  Badge,
+  Avatar,
+  EmptyState,
+  ListSkeleton,
+  DetailRow,
+  timeAgo,
+  cx,
+} from "../../components/admin/ui";
+import Drawer from "../../components/admin/Drawer";
+import { useConfirm, useToast } from "../../components/admin/feedback";
+import { refreshAdminCounts } from "../../components/admin/useAdminCounts";
 
 const STATUS_OPTIONS = ["new", "reviewed", "shortlisted", "rejected", "hired"];
 
@@ -32,13 +43,9 @@ const getResumeUrl = (resume) => {
   if (/^https?:\/\//i.test(resume)) return resume;
   return buildApiUrl(resume);
 };
-
 const getApplicationDate = (app) => app.createdAt || app.created_at || "";
-
 const getExperience = (app) => app.experience || app.experience_years || "";
-
 const getStartDate = (app) => app.startDate || app.start_date || app.earliest_start_date || "";
-
 const formatDate = (value, fallback = "Not provided") => {
   if (!value) return fallback;
   const date = new Date(value);
@@ -48,48 +55,88 @@ const formatDate = (value, fallback = "Not provided") => {
 
 export default function Applications() {
   const { authFetch } = useAuth();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [params, setParams] = useSearchParams();
+
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => params.get("q") || "");
   const [filterStatus, setFilterStatus] = useState("all");
-  const [expanded, setExpanded] = useState(null);
+  const openId = params.get("open");
 
   const fetchApps = useCallback(() => {
     authFetch("/api/admin/applications")
-      .then(setApplications)
-      .catch((err) => console.error("Failed to load applications:", err))
+      .then((data) => setApplications(Array.isArray(data) ? data : []))
+      .catch((err) => toast.error("Couldn't load applications", err.message))
       .finally(() => setLoading(false));
-  }, [authFetch]);
+  }, [authFetch, toast]);
 
-  useEffect(() => { fetchApps(); }, [fetchApps]);
+  useEffect(() => {
+    fetchApps();
+  }, [fetchApps]);
+
+  const setOpen = (id) => {
+    const next = new URLSearchParams(params);
+    if (id) next.set("open", id);
+    else next.delete("open");
+    setParams(next, { replace: true });
+  };
+
+  const selected = applications.find((a) => String(a.id) === String(openId)) || null;
 
   const updateStatus = async (id, status) => {
+    const before = applications;
+    setApplications((prev) => prev.map((a) => (a.id === id ? { ...a, status } : a)));
     try {
       const updated = await authFetch(`/api/admin/applications/${id}/status`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
-      setApplications((prev) => prev.map((a) => (a.id === id ? updated : a)));
+      if (updated && updated.id) {
+        setApplications((prev) => prev.map((a) => (a.id === id ? updated : a)));
+      }
+      toast.success(`Marked as ${status}`);
+      refreshAdminCounts();
     } catch (err) {
-      console.error("Failed to update application status:", err);
+      setApplications(before);
+      toast.error("Couldn't update status", err.message);
     }
   };
 
-  const deleteApp = async (id) => {
-    if (!confirm("Delete this application?")) return;
+  const deleteApp = async (app) => {
+    const ok = await confirm({
+      title: "Delete application?",
+      message: `${app.name}'s application and its details will be removed. This can't be undone.`,
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      await authFetch(`/api/admin/applications/${id}`, { method: "DELETE" });
-      setApplications((prev) => prev.filter((a) => a.id !== id));
+      await authFetch(`/api/admin/applications/${app.id}`, { method: "DELETE" });
+      setApplications((prev) => prev.filter((a) => a.id !== app.id));
+      if (String(openId) === String(app.id)) setOpen(null);
+      toast.success("Application deleted");
+      refreshAdminCounts();
     } catch (err) {
-      console.error("Failed to delete application:", err);
+      toast.error("Couldn't delete application", err.message);
     }
   };
+
+  const counts = useMemo(() => {
+    const c = { all: applications.length };
+    STATUS_OPTIONS.forEach((s) => {
+      c[s] = applications.filter((a) => a.status === s).length;
+    });
+    return c;
+  }, [applications]);
 
   const filtered = applications.filter((a) => {
+    const q = search.toLowerCase();
     const matchSearch =
-      a.name.toLowerCase().includes(search.toLowerCase()) ||
-      a.email.toLowerCase().includes(search.toLowerCase()) ||
-      a.position.toLowerCase().includes(search.toLowerCase());
+      !q ||
+      a.name?.toLowerCase().includes(q) ||
+      a.email?.toLowerCase().includes(q) ||
+      a.position?.toLowerCase().includes(q);
     const matchStatus = filterStatus === "all" || a.status === filterStatus;
     return matchSearch && matchStatus;
   });
@@ -105,7 +152,7 @@ export default function Applications() {
       "Position Applied": app.position,
       "Years of Experience": getExperience(app) || "N/A",
       "Earliest Start Date": formatDate(getStartDate(app), "N/A"),
-      "Current Status": app.status.toUpperCase(),
+      "Current Status": String(app.status || "").toUpperCase(),
       "Submission Date": formatDate(getApplicationDate(app), "N/A"),
       "Portfolio Link": app.portfolio || "N/A",
       "LinkedIn Profile": app.linkedin || "N/A",
@@ -115,253 +162,201 @@ export default function Applications() {
     const worksheet = XLSX.utils.json_to_sheet(excelData);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Applications List");
-
-    const maxProps = Object.keys(excelData[0]);
-    worksheet["!cols"] = maxProps.map((key) => ({
+    worksheet["!cols"] = Object.keys(excelData[0]).map((key) => ({
       wch: Math.max(...excelData.map((row) => row[key]?.toString().length || 0), key.length) + 3,
     }));
-
     XLSX.writeFile(workbook, `Applications_Export_${new Date().toISOString().split("T")[0]}.xlsx`);
+    toast.success(`Exported ${filtered.length} applications`);
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-6 h-6 border-2 border-white/20 border-t-violet-500 rounded-full animate-spin" />
-      </div>
+  const copy = (text, label) => {
+    navigator.clipboard?.writeText(text).then(
+      () => toast.success(`${label} copied`),
+      () => toast.error("Couldn't copy"),
     );
-  }
+  };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white mt-[50px]">Applications</h1>
-          <p className="text-white/40 text-sm mt-1">
-            {applications.length} total applications
-          </p>
-        </div>
+      <PageHeader
+        title="Applications"
+        description={`${applications.length} total · ${counts.new || 0} waiting for review`}
+        actions={
+          <Button icon={Download} onClick={handleExportExcel} disabled={filtered.length === 0}>
+            Export ({filtered.length})
+          </Button>
+        }
+      />
 
-        <button
-          onClick={handleExportExcel}
-          disabled={filtered.length === 0}
-          className="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-40 disabled:hover:bg-violet-600 text-white font-medium text-sm rounded-xl transition-all shadow-lg shadow-violet-600/10"
-        >
-          <Download className="w-4 h-4" />
-          <span>Export Excel ({filtered.length})</span>
-        </button>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <Tabs
+          value={filterStatus}
+          onChange={setFilterStatus}
+          options={[
+            { value: "all", label: "All", count: counts.all },
+            ...STATUS_OPTIONS.map((s) => ({ value: s, label: s, count: counts[s] })),
+          ]}
+        />
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search name, email or position…"
+          className="lg:w-80"
+        />
       </div>
 
-      {/* Search & Filter */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email, or position..."
-            className="w-full pl-10 pr-4 py-2.5 bg-white/[0.03] border border-white/[0.06] rounded-xl text-sm text-white placeholder:text-white/20 outline-none focus:border-violet-500/30 transition-all"
+      <Card className="overflow-hidden">
+        {loading ? (
+          <ListSkeleton rows={6} />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={Briefcase}
+            title={applications.length ? "No matching applications" : "No applications yet"}
+            description={applications.length ? "Try a different search or status." : "New job applications from the Careers page show up here."}
           />
-        </div>
-        <div className="relative">
-          <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="pl-10 pr-8 py-2.5 bg-white/[0.03] border border-white/[0.06] rounded-xl text-sm text-white outline-none appearance-none cursor-pointer"
-          >
-            <option value="all" className="bg-neutral-900">All Status</option>
-            {STATUS_OPTIONS.map((s) => (
-              <option key={s} value={s} className="bg-neutral-900">
-                {s.charAt(0).toUpperCase() + s.slice(1)}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-white/20 pointer-events-none" />
-        </div>
-      </div>
-
-      {/* List */}
-      <div className="space-y-3">
-        {filtered.length === 0 ? (
-          <div className="text-center py-16">
-            <Briefcase className="w-10 h-10 text-white/10 mx-auto mb-3" />
-            <p className="text-white/20">No applications found</p>
-          </div>
         ) : (
-          filtered.map((app) => (
-            <div
-              key={app.id}
-              className="bg-white/[0.02] border border-white/[0.06] rounded-2xl overflow-hidden hover:border-white/10 transition-all"
-            >
-              <div className="p-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-4 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-violet-500/10 flex items-center justify-center shrink-0">
-                      <span className="text-sm font-bold text-violet-400">
-                        {app.name[0]}
+          <ul className="admin-stagger divide-y divide-white/[0.05]">
+            {filtered.map((app) => (
+              <li key={app.id}>
+                <button
+                  type="button"
+                  onClick={() => setOpen(app.id)}
+                  className={cx(
+                    "group flex w-full items-center gap-4 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.03] sm:px-5",
+                    String(openId) === String(app.id) && "bg-white/[0.04]",
+                  )}
+                >
+                  <div className="relative">
+                    <Avatar name={app.name} />
+                    {app.status === "new" && (
+                      <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-sky-400 ring-2 ring-[#0b0b0b]" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className={cx("truncate text-sm", app.status === "new" ? "font-semibold text-white" : "font-medium text-white/85")}>
+                      {app.name}
+                    </p>
+                    <p className="truncate text-xs text-white/45">
+                      {app.position}
+                      <span className="hidden sm:inline"> · {app.email}</span>
+                    </p>
+                  </div>
+                  <div className="hidden items-center gap-4 text-xs text-white/35 md:flex">
+                    {getExperience(app) && (
+                      <span className="flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5" /> {getExperience(app)}
                       </span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-white truncate">
-                        {app.name}
-                      </p>
-                      <p className="text-xs text-white/40 truncate">{app.email}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    {app.resume && (
-                      <a
-                        href={getResumeUrl(app.resume)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        download
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/15 transition-all text-[11px] font-semibold uppercase tracking-wider"
-                        title="Download uploaded resume"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Resume
-                      </a>
-                    )}
-                    <select
-                      value={app.status}
-                      onChange={(e) => updateStatus(app.id, e.target.value)}
-                      className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold uppercase tracking-wider border-0 outline-none cursor-pointer ${
-                        STATUS_COLORS[app.status] || "bg-white/10 text-white/60"
-                      }`}
-                    >
-                      {STATUS_OPTIONS.map((s) => (
-                        <option key={s} value={s} className="bg-neutral-900">
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      onClick={() => setExpanded(expanded === app.id ? null : app.id)}
-                      className="p-2 rounded-lg text-white/20 hover:text-white/60 hover:bg-white/[0.03] transition-all"
-                    >
-                      {expanded === app.id ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </button>
-                    <button
-                      onClick={() => deleteApp(app.id)}
-                      className="p-2 rounded-lg text-white/20 hover:text-rose-400 hover:bg-rose-500/10 transition-all"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex items-center gap-4 text-xs text-white/30">
-                  <span className="flex items-center gap-1">
-                    <Briefcase className="w-3 h-3" />
-                    {app.position}
-                  </span>
-                  {getExperience(app) && (
-                    <span className="flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {getExperience(app)}
-                    </span>
-                  )}
-                  {getStartDate(app) && (
-                    <span className="flex items-center gap-1">
-                      <CalendarDays className="w-3 h-3" />
-                      {formatDate(getStartDate(app))}
-                    </span>
-                  )}
-                  {app.phone && <span>{app.phone}</span>}
-                  <span>{formatDate(getApplicationDate(app))}</span>
-                </div>
-              </div>
-
-              {/* Expanded details */}
-              {expanded === app.id && (
-                <div className="px-5 pb-5 pt-0 border-t border-white/[0.04] mt-0">
-                  <div className="pt-4 space-y-3">
-                    {(getExperience(app) || getStartDate(app)) && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                        {getExperience(app) && (
-                          <div className="flex items-center gap-2 text-white/60">
-                            <Clock className="w-3.5 h-3.5 text-white/30" />
-                            <div>
-                              <p className="text-[10px] uppercase tracking-[0.18em] text-white/25">Years of experience</p>
-                              <p>{getExperience(app)}</p>
-                            </div>
-                          </div>
-                        )}
-                        {getStartDate(app) && (
-                          <div className="flex items-center gap-2 text-white/60">
-                            <CalendarDays className="w-3.5 h-3.5 text-white/30" />
-                            <div>
-                              <p className="text-[10px] uppercase tracking-[0.18em] text-white/25">Earliest start date</p>
-                              <p>{formatDate(getStartDate(app))}</p>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {app.portfolio && (
-                      <div className="flex items-center gap-2 text-sm">
-                        <Globe2 className="w-3.5 h-3.5 text-white/30" />
-                        <a
-                          href={app.portfolio}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-violet-400 hover:underline truncate"
-                        >
-                          {app.portfolio}
-                        </a>
-                      </div>
-                    )}
-                    {app.linkedin && (
-                      <div className="flex items-center gap-2 text-sm">
-                        <Link className="w-3.5 h-3.5 text-white/30" />
-                        <a
-                          href={app.linkedin}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-violet-400 hover:underline truncate"
-                        >
-                          {app.linkedin}
-                        </a>
-                      </div>
-                    )}
-                    {app.coverNote && (
-                      <div className="mt-2">
-                        <p className="text-[11px] text-white/30 uppercase tracking-wider mb-1">
-                          Cover Note
-                        </p>
-                        <p className="text-sm text-white/60 leading-relaxed whitespace-pre-wrap">
-                          {app.coverNote}
-                        </p>
-                      </div>
                     )}
                     {app.resume && (
-                      <div className="flex items-center gap-2 text-sm">
-                        <Download className="w-3.5 h-3.5 text-white/30" />
-                        <a
-                          href={getResumeUrl(app.resume)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          download
-                          className="text-emerald-400 hover:underline truncate"
-                        >
-                          Download uploaded resume
-                        </a>
-                      </div>
+                      <span className="flex items-center gap-1">
+                        <FileText className="h-3.5 w-3.5" /> CV
+                      </span>
                     )}
+                    <span className="w-24 whitespace-nowrap text-right">{timeAgo(getApplicationDate(app))}</span>
                   </div>
-                </div>
-              )}
-            </div>
-          ))
+                  <Badge tone={app.status}>{app.status}</Badge>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-white/20 transition-transform group-hover:translate-x-0.5 group-hover:text-white/60" />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
+      </Card>
+
+      <Drawer
+        open={!!selected}
+        onClose={() => setOpen(null)}
+        title={selected?.name}
+        subtitle={selected ? `Applied for ${selected.position} · ${timeAgo(getApplicationDate(selected))}` : ""}
+        headerExtra={
+          selected && (
+            <div className="flex flex-wrap gap-1.5">
+              {STATUS_OPTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => selected.status !== s && updateStatus(selected.id, s)}
+                  className={cx(
+                    "rounded-full border px-3 py-1 text-xs font-medium capitalize transition-all",
+                    selected.status === s
+                      ? "border-white bg-white text-black"
+                      : "border-white/10 text-white/50 hover:border-white/30 hover:text-white",
+                  )}
+                  aria-pressed={selected.status === s}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )
+        }
+        footer={
+          selected && (
+            <>
+              <Button variant="danger" icon={Trash2} onClick={() => deleteApp(selected)} className="mr-auto">
+                Delete
+              </Button>
+              <Button icon={Mail} onClick={() => (window.location.href = `mailto:${selected.email}`)}>
+                Email
+              </Button>
+              {selected.resume && (
+                <a
+                  href={getResumeUrl(selected.resume)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-black transition-colors hover:bg-white/85"
+                >
+                  <Download className="h-4 w-4" /> Resume
+                </a>
+              )}
+            </>
+          )
+        }
+      >
+        {selected && (
+          <div className="divide-y divide-white/[0.06]">
+            <DetailRow icon={Mail} label="Email">
+              <span className="flex items-center gap-2">
+                <a href={`mailto:${selected.email}`} className="hover:underline">{selected.email}</a>
+                <IconButton icon={Copy} label="Copy email" onClick={() => copy(selected.email, "Email")} className="h-6 w-6" />
+              </span>
+            </DetailRow>
+            <DetailRow icon={Phone} label="Phone">
+              {selected.phone && <a href={`tel:${selected.phone}`} className="hover:underline">{selected.phone}</a>}
+            </DetailRow>
+            <div className="grid grid-cols-2 gap-x-4">
+              <DetailRow icon={Clock} label="Experience">{getExperience(selected)}</DetailRow>
+              <DetailRow icon={CalendarDays} label="Earliest start">
+                {getStartDate(selected) && formatDate(getStartDate(selected))}
+              </DetailRow>
+            </div>
+            <DetailRow icon={Globe2} label="Portfolio">
+              {selected.portfolio && (
+                <a href={selected.portfolio} target="_blank" rel="noopener noreferrer" className="break-all underline-offset-4 hover:underline">
+                  {selected.portfolio}
+                </a>
+              )}
+            </DetailRow>
+            <DetailRow icon={LinkIcon} label="LinkedIn">
+              {selected.linkedin && (
+                <a href={selected.linkedin} target="_blank" rel="noopener noreferrer" className="break-all underline-offset-4 hover:underline">
+                  {selected.linkedin}
+                </a>
+              )}
+            </DetailRow>
+            <div className="py-4">
+              <p className="text-[11px] uppercase tracking-wider text-white/35">Cover note</p>
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-white/75">
+                {selected.coverNote || "No cover note provided."}
+              </p>
+            </div>
+            <DetailRow icon={CalendarDays} label="Submitted">
+              {formatDate(getApplicationDate(selected))}
+            </DetailRow>
+          </div>
+        )}
+      </Drawer>
     </div>
   );
 }

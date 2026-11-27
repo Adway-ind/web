@@ -1,172 +1,172 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Save, ShieldCheck, Key, Globe, Timer, Gauge, RotateCcw, Keyboard } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { Settings as SettingsIcon, Save, Shield, Key, Globe } from "lucide-react";
+import { PageHeader, Card, Button, Field, Input, Skeleton, Badge } from "../../components/admin/ui";
+import { useToast } from "../../components/admin/feedback";
+
+const EMPTY = { siteName: "", contactEmail: "" };
 
 export default function Settings() {
   const { authFetch, user } = useAuth();
-  const [settings, setSettings] = useState({
-    siteName: "",
-    contactEmail: "",
-  });
+  const toast = useToast();
+  const [settings, setSettings] = useState(EMPTY);
+  const [original, setOriginal] = useState(EMPTY);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     authFetch("/api/admin/settings")
-      .then(setSettings)
-      .catch(() => {})
+      .then((data) => {
+        const next = { ...EMPTY, ...(data || {}) };
+        setSettings(next);
+        setOriginal(next);
+      })
+      .catch((err) => toast.error("Couldn't load settings", err.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [authFetch, toast]);
 
-  const handleSave = async () => {
+  const dirty = useMemo(
+    () => Object.keys(EMPTY).some((k) => (settings[k] || "") !== (original[k] || "")),
+    [settings, original],
+  );
+
+  const emailInvalid = settings.contactEmail && !/^\S+@\S+\.\S+$/.test(settings.contactEmail);
+
+  const handleSave = async (e) => {
+    e?.preventDefault();
+    if (emailInvalid) return;
     setSaving(true);
-    setSaved(false);
     try {
-      await authFetch("/api/admin/settings", {
-        method: "PATCH",
-        body: JSON.stringify(settings),
-      });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-    } catch {}
-    setSaving(false);
+      await authFetch("/api/admin/settings", { method: "PATCH", body: JSON.stringify(settings) });
+      setOriginal(settings);
+      toast.success("Settings saved");
+    } catch (err) {
+      toast.error("Couldn't save settings", err.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-6 h-6 border-2 border-white/20 border-t-violet-500 rounded-full animate-spin" />
-      </div>
-    );
-  }
+  // Ctrl/⌘ + S saves
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (dirty && !saving) handleSave();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const security = [
+    { icon: Key, label: "Authentication", value: "JWT + bcrypt (12 salt rounds)" },
+    { icon: Timer, label: "Session timeout", value: "2 hours" },
+    { icon: Gauge, label: "Rate limiting", value: "10 login attempts / 15 min" },
+  ];
 
   return (
-    <div className="space-y-8 max-w-2xl">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Settings</h1>
-        <p className="text-white/40 text-sm mt-1">
-          Manage your site configuration
-        </p>
-      </div>
+    <div className="max-w-3xl space-y-6">
+      <PageHeader title="Settings" description="Site configuration and account security" />
 
-      {/* Site Settings */}
-      <div className="bg-white/[0.02] border border-white/[0.06] rounded-2xl p-6">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center">
-            <Globe className="w-5 h-5 text-emerald-400" />
+      <Card>
+        <form onSubmit={handleSave}>
+          <div className="flex items-center gap-3 border-b border-white/[0.06] p-5 sm:p-6">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04]">
+              <Globe className="h-[18px] w-[18px] text-white/70" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-white">Site</h2>
+              <p className="text-xs text-white/40">General website configuration</p>
+            </div>
+            {dirty && <Badge tone="pending" className="ml-auto">Unsaved changes</Badge>}
           </div>
-          <div>
-            <h2 className="text-sm font-semibold text-white">Site Settings</h2>
-            <p className="text-xs text-white/30">General website configuration</p>
-          </div>
-        </div>
 
-        <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-white/40 uppercase tracking-wider mb-2">
-              Site Name
-            </label>
-            <input
-              type="text"
-              value={settings.siteName}
-              onChange={(e) => setSettings({ ...settings, siteName: e.target.value })}
-              className="w-full px-4 py-2.5 bg-white/[0.03] border border-white/[0.06] rounded-xl text-sm text-white outline-none focus:border-violet-500/30 transition-all"
-            />
+          <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+            {loading ? (
+              <>
+                <Skeleton className="h-16" />
+                <Skeleton className="h-16" />
+              </>
+            ) : (
+              <>
+                <Field label="Site name">
+                  <Input
+                    value={settings.siteName || ""}
+                    onChange={(e) => setSettings({ ...settings, siteName: e.target.value })}
+                    placeholder="Adway Creations"
+                  />
+                </Field>
+                <Field label="Contact email" error={emailInvalid ? "Enter a valid email address" : undefined}>
+                  <Input
+                    type="email"
+                    value={settings.contactEmail || ""}
+                    onChange={(e) => setSettings({ ...settings, contactEmail: e.target.value })}
+                    placeholder="hello@adwaycreations.com"
+                  />
+                </Field>
+              </>
+            )}
           </div>
-          <div>
-            <label className="block text-xs font-medium text-white/40 uppercase tracking-wider mb-2">
-              Contact Email
-            </label>
-            <input
-              type="email"
-              value={settings.contactEmail}
-              onChange={(e) =>
-                setSettings({ ...settings, contactEmail: e.target.value })
-              }
-              className="w-full px-4 py-2.5 bg-white/[0.03] border border-white/[0.06] rounded-xl text-sm text-white outline-none focus:border-violet-500/30 transition-all"
-            />
+
+          <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] px-5 py-4 sm:px-6">
+            <p className="hidden items-center gap-1.5 text-xs text-white/35 sm:flex">
+              <Keyboard className="h-3.5 w-3.5" /> Ctrl + S to save
+            </p>
+            <div className="ml-auto flex gap-2">
+              <Button variant="ghost" icon={RotateCcw} disabled={!dirty || saving} onClick={() => setSettings(original)}>
+                Discard
+              </Button>
+              <Button type="submit" variant="primary" icon={Save} loading={saving} disabled={!dirty || emailInvalid}>
+                Save changes
+              </Button>
+            </div>
           </div>
-        </div>
+        </form>
+      </Card>
 
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="mt-6 inline-flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-violet-600 to-indigo-600 text-white rounded-xl text-sm font-semibold hover:opacity-90 transition-all disabled:opacity-50"
-        >
-          {saving ? (
-            <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-          ) : saved ? (
-            "Saved!"
-          ) : (
-            <>
-              <Save className="w-4 h-4" />
-              Save Changes
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* Security Info */}
-      <div className="bg-white/[0.02] border border-white/[0.06] rounded-2xl p-6">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-violet-500/10 flex items-center justify-center">
-            <Shield className="w-5 h-5 text-violet-400" />
+      <Card>
+        <div className="flex items-center gap-3 border-b border-white/[0.06] p-5 sm:p-6">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04]">
+            <ShieldCheck className="h-[18px] w-[18px] text-white/70" />
           </div>
           <div>
             <h2 className="text-sm font-semibold text-white">Security</h2>
-            <p className="text-xs text-white/30">Authentication & session info</p>
+            <p className="text-xs text-white/40">Authentication and session details</p>
           </div>
         </div>
-
-        <div className="space-y-4">
-          <div className="flex items-center justify-between py-3 border-b border-white/[0.04]">
-            <div>
-              <p className="text-sm text-white/70">Admin Email</p>
-              <p className="text-xs text-white/30 mt-0.5">{user?.email}</p>
+        <div className="divide-y divide-white/[0.05]">
+          <div className="flex items-center justify-between gap-3 px-5 py-4 sm:px-6">
+            <div className="min-w-0">
+              <p className="text-sm text-white/80">Signed in as</p>
+              <p className="truncate text-xs text-white/40">{user?.email}</p>
             </div>
-            <span className="px-3 py-1 bg-violet-500/15 text-violet-400 rounded-lg text-[11px] font-semibold uppercase">
-              {user?.role}
-            </span>
+            <Badge>{user?.role || "admin"}</Badge>
           </div>
-
-          <div className="flex items-center justify-between py-3 border-b border-white/[0.04]">
-            <div>
-              <p className="text-sm text-white/70">Auth Protocol</p>
-              <p className="text-xs text-white/30 mt-0.5">
-                JWT + bcrypt (12 salt rounds)
-              </p>
+          {security.map((row) => (
+            <div key={row.label} className="flex items-center justify-between gap-3 px-5 py-4 sm:px-6">
+              <div className="flex items-center gap-3">
+                <row.icon className="h-4 w-4 text-white/35" />
+                <div>
+                  <p className="text-sm text-white/80">{row.label}</p>
+                  <p className="text-xs text-white/40">{row.value}</p>
+                </div>
+              </div>
+              <span className="flex items-center gap-1.5 text-xs text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Active
+              </span>
             </div>
-            <Key className="w-4 h-4 text-white/20" />
-          </div>
-
-          <div className="flex items-center justify-between py-3 border-b border-white/[0.04]">
-            <div>
-              <p className="text-sm text-white/70">Session Timeout</p>
-              <p className="text-xs text-white/30 mt-0.5">2 hours</p>
-            </div>
-            <span className="w-2 h-2 bg-emerald-400 rounded-full" />
-          </div>
-
-          <div className="flex items-center justify-between py-3">
-            <div>
-              <p className="text-sm text-white/70">Rate Limiting</p>
-              <p className="text-xs text-white/30 mt-0.5">
-                10 login attempts / 15 min
-              </p>
-            </div>
-            <span className="w-2 h-2 bg-emerald-400 rounded-full" />
-          </div>
+          ))}
         </div>
-      </div>
+      </Card>
 
-      {/* Danger zone */}
-      <div className="bg-rose-500/[0.03] border border-rose-500/10 rounded-2xl p-6">
-        <h2 className="text-sm font-semibold text-rose-400 mb-2">Danger Zone</h2>
-        <p className="text-xs text-white/30 mb-4">
-          To change the admin password, update the <code className="text-white/50">ADMIN_PASS</code> environment variable on the server and restart.
+      <Card className="border-rose-500/15 bg-rose-500/[0.03] p-5 sm:p-6">
+        <h2 className="text-sm font-semibold text-rose-300">Admin password</h2>
+        <p className="mt-1.5 text-sm text-white/45">
+          To change it, update the <code className="rounded bg-white/[0.06] px-1.5 py-0.5 text-xs text-white/70">ADMIN_PASS</code> environment
+          variable on the server and restart it.
         </p>
-      </div>
+      </Card>
     </div>
   );
 }

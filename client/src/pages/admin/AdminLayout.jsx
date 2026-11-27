@@ -1,211 +1,284 @@
-import { useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
-import { LuFileStack } from "react-icons/lu";
+import { useCallback, useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
-  MessageSquare,
-  Briefcase,
-  Settings,
   LogOut,
   Menu,
   X,
-  Shield,
+  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ExternalLink,
   ChevronRight,
-  FilePlus,
-  Users,
-  PenSquare,
 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
+import LogoWhite from "../../assets/image/logo/adway-b-01.png";
+import { AdminFeedbackProvider } from "../../components/admin/feedback";
+import CommandPalette from "../../components/admin/CommandPalette";
+import useAdminCounts from "../../components/admin/useAdminCounts";
+import { ADMIN_NAV_GROUPS, titleForPath } from "../../components/admin/nav";
+import { Avatar, cx } from "../../components/admin/ui";
 
-const navItems = [
-  { to: "/admin", icon: LayoutDashboard, label: "Dashboard", end: true },
-  { to: "/admin/applications", icon: Briefcase, label: "Applications" },
-  { to: "/admin/career-jobs", icon: FilePlus, label: "Careers" },
-  { to: "/admin/chat-enquiries", icon: MessageSquare, label: "Chat Enquiries" },
-  { to: "/admin/contact-enquiries", icon: FilePlus, label: "Contact Enquiries" },
-  { to: "/admin/clients", icon: Users, label: "Clients" },
-  { to: "/admin/blog", icon: PenSquare, label: "Blog" },
-  { to: "/admin/settings", icon: Settings, label: "Settings" },
-  { to: "/admin/portfolio", icon: LuFileStack, label: "Portfolio" },
-];
+const COLLAPSE_KEY = "adway-admin-sidebar-collapsed";
+
+const readCollapsed = () => {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 
 export default function AdminLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const counts = useAdminCounts();
 
-  // mobile: drawer open/close
   const [mobileOpen, setMobileOpen] = useState(false);
-  // desktop: sidebar collapsed/expanded
-  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const toggleCollapsed = () =>
+    setCollapsed((prev) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, prev ? "0" : "1");
+      } catch {
+        /* preference just won't be remembered */
+      }
+      return !prev;
+    });
+
+  // Ctrl/⌘ + K opens quick search
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
 
   const handleLogout = async () => {
     await logout();
     navigate("/admin/login");
   };
 
-  return (
-    <div className="min-h-screen bg-neutral-950 flex">
+  const pageTitle = titleForPath(location.pathname);
+  const totalUnread = (counts.applications || 0) + (counts.chat || 0);
 
-      {/* Mobile overlay */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 bg-black/60 z-40 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
+  useEffect(() => {
+    document.title = `${totalUnread ? `(${totalUnread}) ` : ""}${pageTitle} · Adway Admin`;
+  }, [pageTitle, totalUnread]);
 
-      {/* Sidebar */}
-      <aside
-        className={`
-          fixed lg:sticky lg:top-0
-          inset-y-0 left-0 z-50
-          h-screen
-          bg-black border-r border-white/[0.06]
-          flex flex-col
-          transition-all duration-300
-          ${mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
-          ${desktopCollapsed ? "lg:w-[68px]" : "lg:w-64"}
-          w-64
-        `}
-      >
+  const sidebar = (isMobile) => {
+    const compact = collapsed && !isMobile;
+    return (
+      <div className="flex h-full flex-col">
         {/* Brand */}
-        <div className="h-16 flex items-center gap-3 px-4 border-b border-white/[0.06] overflow-hidden">
-          <div className="w-8 h-8 shrink-0 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center">
-            <Shield className="w-4 h-4 text-white" />
-          </div>
-          {!desktopCollapsed && (
-            <span className="font-bold text-white text-sm whitespace-nowrap hidden lg:block">
-              Adway Admin
+        <div className={cx("flex h-16 shrink-0 items-center border-b border-white/[0.06]", compact ? "justify-center px-2" : "px-5")}>
+          {compact ? (
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[15px] font-bold text-black">a</span>
+          ) : (
+            <img src={LogoWhite} alt="Adway" className="h-auto w-[92px]" />
+          )}
+          {!compact && (
+            <span className="ml-2 rounded-md border border-white/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-white/45">
+              Admin
             </span>
           )}
-          <span className="font-bold text-white text-sm whitespace-nowrap lg:hidden">
-            Adway Admin
-          </span>
-          {/* Close button — mobile only */}
-          <button
-            onClick={() => setMobileOpen(false)}
-            className="ml-auto lg:hidden text-white/40 hover:text-white transition-colors"
-            aria-label="Close sidebar"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {isMobile && (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="ml-auto rounded-lg p-1.5 text-white/45 hover:bg-white/[0.08] hover:text-white"
+              aria-label="Close menu"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 py-4 px-2 space-y-1 overflow-hidden">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              onClick={() => setMobileOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${isActive
-                  ? "bg-violet-600/15 text-violet-400"
-                  : "text-white/40 hover:text-white/70 hover:bg-white/[0.03]"
-                }`
-              }
-              title={desktopCollapsed ? item.label : undefined}
-            >
-              <item.icon className="w-4 h-4 shrink-0" />
-              {(!desktopCollapsed) && (
-                <span className="whitespace-nowrap hidden lg:block">{item.label}</span>
+        <nav className="flex-1 overflow-y-auto px-3 py-4" data-lenis-prevent>
+          {ADMIN_NAV_GROUPS.map((group) => (
+            <div key={group.label} className="mb-5 last:mb-0">
+              {compact ? (
+                <div className="mx-auto mb-2 h-px w-6 bg-white/10" />
+              ) : (
+                <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/30">
+                  {group.label}
+                </p>
               )}
-              <span className="whitespace-nowrap lg:hidden">{item.label}</span>
-            </NavLink>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const badge = item.badge ? counts[item.badge] : 0;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      title={compact ? item.label : undefined}
+                      onClick={isMobile ? () => setMobileOpen(false) : undefined}
+                      className={({ isActive }) =>
+                        cx(
+                          "group relative flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-150",
+                          compact ? "h-10 justify-center" : "h-10 px-3",
+                          isActive
+                            ? "bg-white text-black"
+                            : "text-white/55 hover:bg-white/[0.06] hover:text-white",
+                        )
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <item.icon className="h-[18px] w-[18px] shrink-0" />
+                          {!compact && <span className="flex-1 truncate">{item.label}</span>}
+                          {badge > 0 &&
+                            (compact ? (
+                              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-sky-400 ring-2 ring-black" />
+                            ) : (
+                              <span
+                                className={cx(
+                                  "min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums",
+                                  isActive ? "bg-black text-white" : "bg-sky-400/15 text-sky-300",
+                                )}
+                              >
+                                {badge > 99 ? "99+" : badge}
+                              </span>
+                            ))}
+                        </>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
           ))}
         </nav>
 
         {/* User */}
-        <div className="p-3 border-t border-white/[0.06] overflow-hidden">
-          {!desktopCollapsed && (
-            <div className="hidden lg:flex items-center gap-3 px-2 py-2">
-              <div className="w-8 h-8 shrink-0 rounded-full bg-white/10 flex items-center justify-center text-xs font-bold text-white/60">
-                {user?.email?.[0]?.toUpperCase() || "A"}
+        <div className="shrink-0 border-t border-white/[0.06] p-3">
+          <div className={cx("flex items-center gap-3 rounded-xl p-2", compact && "justify-center")}>
+            <Avatar name={user?.email || "A"} size="sm" />
+            {!compact && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-white">{user?.email}</p>
+                <p className="text-[10px] uppercase tracking-wider text-white/35">{user?.role || "admin"}</p>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-medium text-white truncate">{user?.email}</p>
-                <p className="text-[10px] text-white/30 uppercase tracking-wider">{user?.role}</p>
-              </div>
-            </div>
+            )}
+            {!compact && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="rounded-lg p-2 text-white/40 transition-colors hover:bg-rose-500/10 hover:text-rose-300"
+                aria-label="Sign out"
+                title="Sign out"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          {compact && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="mt-1 flex h-9 w-full items-center justify-center rounded-lg text-white/40 hover:bg-rose-500/10 hover:text-rose-300"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           )}
-          {/* Mobile user row */}
-          <div className="lg:hidden flex items-center gap-3 px-2 py-2">
-            <div className="w-8 h-8 shrink-0 rounded-full bg-white/10 flex items-center justify-center text-xs font-bold text-white/60">
-              {user?.email?.[0]?.toUpperCase() || "A"}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-medium text-white truncate">{user?.email}</p>
-              <p className="text-[10px] text-white/30 uppercase tracking-wider">{user?.role}</p>
-            </div>
-          </div>
-
-          <button
-            onClick={handleLogout}
-            className={`w-full mt-1 flex items-center gap-3 px-3 py-2 rounded-xl text-sm text-white/30 hover:text-rose-400 hover:bg-rose-500/10 transition-all ${desktopCollapsed ? "lg:justify-center" : ""
-              }`}
-            title={desktopCollapsed ? "Sign Out" : undefined}
-          >
-            <LogOut className="w-4 h-4 shrink-0" />
-            {!desktopCollapsed && <span className="hidden lg:block">Sign Out</span>}
-            <span className="lg:hidden">Sign Out</span>
-          </button>
         </div>
-      </aside>
-
-      {/* Main */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden ">
-        {/* Top bar */}
-        <header className="fixed h-16 flex items-center gap-4 px-6 border-b border-white/[0.06] bg-black/50 backdrop-blur-sm">
-
-          {/* Desktop toggle */}
-          <button
-            onClick={() => setDesktopCollapsed((prev) => !prev)}
-            className="hidden lg:flex text-white/50 hover:text-white transition-colors"
-            aria-label="Toggle sidebar"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          {/* Mobile toggle */}
-          <button
-            onClick={() => setMobileOpen((prev) => !prev)}
-            className="lg:hidden text-white/50 hover:text-white transition-colors"
-            aria-label="Open sidebar"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-1.5 text-sm">
-            <span className="text-white/30">Admin</span>
-            <ChevronRight className="w-3 h-3 text-white/15" />
-            <span className="text-white/70 font-medium">
-              <OutletBreadcrumb />
-            </span>
-          </div>
-        </header>
-
-        {/* Content */}
-        <main className="flex-1 overflow-y-auto p-6">
-          <Outlet />
-        </main>
       </div>
-    </div>
-  );
-}
+    );
+  };
 
-function OutletBreadcrumb() {
-  const path = window.location.pathname;
-  if (path === "/admin") return "Dashboard";
-  if (path.includes("applications")) return "Applications";
-  if (path.includes("career-jobs")) return "Careers";
-  if (path.includes("messages")) return "Messages";
-  if (path.includes("chat-enquiries")) return "Chat Enquiries";
-  if (path.includes("contact-enquiries")) return "Contact Enquiries";
-  if (path.includes("portfolio")) return "Portfolio";
-  if (path.includes("clients")) return "Clients";
-  if (path.includes("blog")) return "Blog";
-  if (path.includes("settings")) return "Settings";
-  return "Admin";
+  return (
+    <AdminFeedbackProvider>
+      <div className="flex min-h-screen bg-[#070707] text-white">
+        {/* Desktop sidebar */}
+        <aside
+          className={cx(
+            "sticky top-0 hidden h-screen shrink-0 border-r border-white/[0.06] bg-black transition-[width] duration-300 lg:block",
+            collapsed ? "w-[76px]" : "w-64",
+          )}
+        >
+          {sidebar(false)}
+        </aside>
+
+        {/* Mobile drawer */}
+        {mobileOpen && (
+          <div className="fixed inset-0 z-[120] lg:hidden">
+            <div className="admin-fade-in absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+            <aside className="admin-slide-in-left absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-white/[0.08] bg-black">
+              {sidebar(true)}
+            </aside>
+          </div>
+        )}
+
+        {/* Main column */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-white/[0.06] bg-[#070707]/80 px-4 backdrop-blur-xl sm:px-6">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="rounded-lg p-2 text-white/55 hover:bg-white/[0.08] hover:text-white lg:hidden"
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              className="hidden rounded-lg p-2 text-white/45 hover:bg-white/[0.08] hover:text-white lg:inline-flex"
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {collapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
+            </button>
+
+            <div className="flex min-w-0 items-center gap-1.5 text-sm">
+              <span className="hidden text-white/35 sm:inline">Admin</span>
+              <ChevronRight className="hidden h-3.5 w-3.5 text-white/20 sm:inline" />
+              <span className="truncate font-medium text-white">{pageTitle}</span>
+            </div>
+
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                className="flex h-9 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white/45 transition-colors hover:border-white/20 hover:text-white sm:w-64"
+                aria-label="Quick search"
+              >
+                <Search className="h-4 w-4" />
+                <span className="hidden flex-1 text-left sm:inline">Search…</span>
+                <kbd className="hidden rounded-md border border-white/10 px-1.5 text-[10px] text-white/40 sm:inline">Ctrl K</kbd>
+              </button>
+              <a
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden h-9 items-center gap-1.5 rounded-xl px-3 text-sm text-white/45 transition-colors hover:bg-white/[0.06] hover:text-white md:inline-flex"
+              >
+                View site <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          </header>
+
+          <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <div key={location.pathname} className="admin-page-in mx-auto w-full max-w-7xl">
+              <Outlet />
+            </div>
+          </main>
+        </div>
+
+        {paletteOpen && <CommandPalette onClose={closePalette} />}
+      </div>
+    </AdminFeedbackProvider>
+  );
 }
