@@ -1,4 +1,4 @@
-require("dotenv").config();
+require("dotenv").config({ path: __dirname + "/.env" });
 const { Resend } = require("resend");
 const express = require("express");
 const cors = require("cors");
@@ -56,6 +56,7 @@ if (!fs.existsSync(BLOG_DIR)) {
 }
 
 const db = require("./config/db");
+const registerTeamRoutes = require("./routes/team");
 
 [UPLOAD_DIR, COVER_DIR, GALLERY_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) {
@@ -691,6 +692,13 @@ const resumeUpload = multer({
       cb(new Error("Only PDF, DOC, and DOCX allowed"));
     }
   },
+});
+
+const { initTeam } = registerTeamRoutes(app, {
+  db,
+  authMiddleware,
+  upload,
+  uploadDir: UPLOAD_DIR,
 });
 
 app.post("/api/auth/login", authLimiter, async (req, res) => {
@@ -2092,7 +2100,17 @@ app.post("/api/messages", apiLimiter, (req, res) => {
 
 /* ═══ SERVER & DB INITIALIZATION ═══ */
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, async () => {
+app.listen(PORT, async (listenError) => {
+  // Express 5 also calls this when the server could NOT start.
+  if (listenError) {
+    console.error(
+      listenError.code === "EADDRINUSE"
+        ? `❌ Port ${PORT} is already in use. Stop the other server first, then start this one again.`
+        : `❌ Server could not start: ${listenError.message}`,
+    );
+    process.exit(1);
+  }
+
   console.log(`\n🚀 Adway Admin Server running on port ${PORT}`);
   console.log(`📧 Admin email: ${ADMIN_EMAIL}`);
   console.log(`🔑 JWT Secret: ${JWT_SECRET.substring(0, 12)}...`);
@@ -2232,6 +2250,7 @@ app.listen(PORT, async () => {
     await seedCareerJobsIfEmpty();
     await seedProjectsIfEmpty();
     await seedClientsIfEmpty();
+    await initTeam();
 
     console.log("✅ MySQL Initialized successfully");
   } catch (err) {

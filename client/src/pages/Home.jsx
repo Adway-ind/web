@@ -47,7 +47,6 @@ import Photo3 from "../assets/image/Branding/photo-03.webp";
 import Photo4 from "../assets/image/Branding/photo-04.webp";
 import Photo5 from "../assets/image/Branding/photo-05.webp";
 
-
 import "swiper/css";
 
 /* ───── Resolve image URL helper ───── */
@@ -104,12 +103,7 @@ const showcaseData = {
   gallery: {
     id: 2,
     type: "gallery",
-    images: [
-      Photo1,
-      Photo2,
-      Photo3,
-      Photo4,
-    ],
+    images: [Photo1, Photo2, Photo3, Photo4],
   },
   insight1: {
     id: 3,
@@ -149,7 +143,6 @@ const showcaseData = {
     desc: "Every creative decision is anchored in strategy and tested against real audience insight.",
   },
 };
-
 
 const services = [
   {
@@ -217,6 +210,40 @@ const testimonials = [
   },
 ];
 
+/* ───── About section data ───── */
+const aboutTags = [
+  "Brand Strategy",
+  "Digital Marketing",
+  "Web Development",
+  "Creative Branding",
+  "Consulting",
+];
+
+const aboutFeatures = [
+  {
+    icon: Target,
+    title: "Strategic clarity",
+    desc: "Positioning and messaging that differentiate your brand.",
+  },
+  {
+    icon: Palette,
+    title: "Distinctive identity",
+    desc: "Visual systems designed to scale across every touchpoint.",
+  },
+  {
+    icon: TrendingUp,
+    title: "Growth focused",
+    desc: "Creative solutions aligned with measurable business goals.",
+  },
+];
+
+const aboutStats = [
+  { value: "10+", label: "Years Experience" },
+  { value: "240+", label: "Projects Delivered" },
+  { value: "18", label: "Industries Served" },
+  { value: "98%", label: "Client Satisfaction" },
+];
+
 /* ───── Animation variants ───── */
 const textVariants = {
   hidden: { opacity: 0, y: 60 },
@@ -243,8 +270,6 @@ const fadeInUp = {
     transition: { duration: 0.8, ease: [0.22, 1, 0.36, 1] },
   },
 };
-
-
 
 function FadeIn({ children, delay = 0, className = "", direction = "up" }) {
   const dirMap = {
@@ -278,19 +303,14 @@ function HeroSlider() {
   const progressRef = useRef(null);
   const SLIDE_DURATION = 7000;
 
-
   const nextIndex = (current + 1) % total;
 
-  const goTo = useCallback(
-    (index) => {
-      setCurrent(index);
-      setProgress(0);
-    },
-    [],
-  );
+  const goTo = useCallback((index) => {
+    setCurrent(index);
+    setProgress(0);
+  }, []);
 
   const next = useCallback(() => goTo((current + 1) % total), [current, goTo]);
-
 
   /* Auto-play timer */
   useEffect(() => {
@@ -313,7 +333,7 @@ function HeroSlider() {
       if (!vid) return;
       if (i === current) {
         vid.currentTime = 0;
-        vid.play().catch(() => { });
+        vid.play().catch(() => {});
       } else {
         vid.pause();
       }
@@ -327,7 +347,10 @@ function HeroSlider() {
         <div
           key={i}
           className="absolute inset-0 transition-opacity duration-[1500ms] ease-in-out"
-          style={{ opacity: i === current ? 1 : 0, zIndex: i === current ? 1 : 0 }}
+          style={{
+            opacity: i === current ? 1 : 0,
+            zIndex: i === current ? 1 : 0,
+          }}
         >
           <video
             ref={(el) => (videoRefs.current[i] = el)}
@@ -340,9 +363,6 @@ function HeroSlider() {
           />
         </div>
       ))}
-
-
-
 
       {/* ── Dark Overlay ── */}
       <div className="absolute inset-0 z-[2] bg-gradient-to-r from-black/80 via-black/50 to-black/30" />
@@ -357,10 +377,10 @@ function HeroSlider() {
         }}
       />
 
-
       {/* ── Main Content ── */}
       <div className="relative z-20 h-full w-full flex flex-col justify-center px-6 sm:px-10 lg:px-16 pb-2 sm:pb-32">
-        <div className="max-w-7xl mx-auto w-full flex flex-col lg:flex-row items-start lg:items-end justify-between gap-10 lg:gap-16">          {/* ── Left: Animated Text Content ── */}
+        <div className="max-w-7xl mx-auto w-full flex flex-col lg:flex-row items-start lg:items-end justify-between gap-10 lg:gap-16">
+          {/* ── Left: Animated Text Content ── */}
           <div className="flex-1 max-w-2xl">
             <AnimatePresence mode="wait">
               <motion.div
@@ -379,7 +399,8 @@ function HeroSlider() {
                 >
                   <span className="block w-10 h-[1px] bg-white/40" />
                   <span className="text-white/50 text-xs sm:text-sm font-semibold uppercase tracking-[0.3em]">
-                    {heroSlides[current].tagline} — {heroSlides[current].highlight}
+                    {heroSlides[current].tagline} —{" "}
+                    {heroSlides[current].highlight}
                   </span>
                 </motion.span>
 
@@ -387,7 +408,9 @@ function HeroSlider() {
                 <motion.h1
                   variants={textVariants}
                   custom={1}
-                  className=" text-5xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-[9rem] font-medium text-white leading-[0.88] tracking-[-0.04em] text-left font-medium  text-white leading-[0.88] tracking-[-0.04em]" style={{ fontFamily: "'Poppins', sans-serif" }}>
+                  className=" text-5xl sm:text-6xl md:text-7xl lg:text-8xl xl:text-[9rem] font-medium text-white leading-[0.88] tracking-[-0.04em] text-left font-medium  text-white leading-[0.88] tracking-[-0.04em]"
+                  style={{ fontFamily: "'Poppins', sans-serif" }}
+                >
                   {heroSlides[current].title}
                   <span className="block mt-2 bg-gradient-to-r ">
                     {heroSlides[current].highlight}
@@ -449,8 +472,11 @@ function HeroSlider() {
                     loop
                     playsInline
                     preload="metadata"
-                    onMouseEnter={(e) => e.target.play().catch(() => { })}
-                    onMouseLeave={(e) => { e.target.pause(); e.target.currentTime = 0; }}
+                    onMouseEnter={(e) => e.target.play().catch(() => {})}
+                    onMouseLeave={(e) => {
+                      e.target.pause();
+                      e.target.currentTime = 0;
+                    }}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
                   {/* Play icon */}
@@ -515,7 +541,6 @@ function HeroSlider() {
         <div className="border-t border-white/[0.06] bg-black/30 backdrop-blur-sm">
           <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 py-4 flex items-center justify-between">
             {/* Stats */}
-
 
             {/* Slide nav */}
             {/* <div className="flex items-center gap-4">
@@ -661,11 +686,13 @@ function FeaturedPortfolio() {
     >
       {/* Background Media & Overlays (Pinned through h-screen) */}
       <div
-        className={`w-full flex flex-col justify-center ${isDesktop
-          ? "sticky top-0 h-screen overflow-hidden pt-24 pb-8"
-          : "relative min-h-screen"
-          }`}
-      >        {/* <video
+        className={`w-full flex flex-col justify-center ${
+          isDesktop
+            ? "sticky top-0 h-screen overflow-hidden pt-24 pb-8"
+            : "relative min-h-screen"
+        }`}
+      >
+        {/* <video
           src={BG} // Ensure BG variable is imported or passed in
           autoPlay
           muted
@@ -676,7 +703,6 @@ function FeaturedPortfolio() {
         /> */}
         <div className="absolute inset-0 bg-white" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:48px_48px]" />
-
         {/* Content Container */}
         {/* Loading State */}
         {loading && (
@@ -684,7 +710,6 @@ function FeaturedPortfolio() {
             <div className="w-8 h-8 rounded-full border-2 border-black/20 border-t-black animate-spin" />
           </div>
         )}
-
         {/* Featured Projects */}
         {/* Loading State */}
         {loading && (
@@ -692,7 +717,6 @@ function FeaturedPortfolio() {
             <div className="w-8 h-8 rounded-full border-2 border-black/20 border-t-black animate-spin" />
           </div>
         )}
-
         {/* No Featured Projects */}
         {!loading && visibleProjects.length === 0 && (
           <div className="relative z-10 min-h-[60vh] flex flex-col items-center justify-center text-center px-6">
@@ -707,7 +731,6 @@ function FeaturedPortfolio() {
             </p>
           </div>
         )}
-
         {/* Featured Projects */}
         {!loading && visibleProjects.length > 0 && (
           <>
@@ -836,7 +859,6 @@ function FeaturedPortfolio() {
   );
 }
 
-
 /* ───── Helper cards used in the expertise section ───── */
 function ImageCard({ item, minHeight = "min-h-[260px]" }) {
   return (
@@ -878,7 +900,10 @@ function GalleryCard({ item }) {
       </div>
       <div className="grid grid-cols-2 gap-1.5 p-1.5 h-full min-h-[280px]">
         {item.images.map((img, i) => (
-          <div key={i} className="overflow-hidden rounded-[14px] bg-neutral-100">
+          <div
+            key={i}
+            className="overflow-hidden rounded-[14px] bg-neutral-100"
+          >
             <img
               src={img}
               alt={`Gallery image ${i + 1}`}
@@ -987,7 +1012,7 @@ export default function Home() {
   const scale = useTransform(
     scrollYProgress,
     [0, 0.3, 0.7, 1],
-    [0.96, 1, 1.05, 1]
+    [0.96, 1, 1.05, 1],
   );
   const structuredData = {
     "@context": "https://schema.org",
@@ -1032,10 +1057,7 @@ export default function Home() {
           content="Adway Creations is a creative branding and digital marketing agency in Kerala offering branding, logo design, packaging, web development, UI/UX and digital marketing."
         />
 
-        <link
-          rel="canonical"
-          href="https://adwaycreations.com/"
-        />
+        <link rel="canonical" href="https://adwaycreations.com/" />
 
         <meta
           property="og:title"
@@ -1047,15 +1069,9 @@ export default function Home() {
           content="Creative branding, logo design, packaging, web development, UI/UX and digital marketing solutions by Adway Creations."
         />
 
-        <meta
-          property="og:url"
-          content="https://adwaycreations.com/"
-        />
+        <meta property="og:url" content="https://adwaycreations.com/" />
 
-        <meta
-          property="og:type"
-          content="website"
-        />
+        <meta property="og:type" content="website" />
 
         <meta
           property="og:image"
@@ -1085,16 +1101,8 @@ export default function Home() {
       <HeroSlider />
 
       {/* intro about company */}
-
-      <section className="relative overflow-hidden bg-white py-10">
-        {/* Grid Background */}
-        {/* <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] bg-[size:48px_48px]" /> */}
-
-        {/* Glow */}
-        {/* <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[600px] bg-violet-600/10 blur-[140px]" />
- */}
+      <section className="relative overflow-hidden bg-white py-16 lg:py-24">
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
           {/* Header */}
           <FadeIn className="max-w-5xl mx-auto text-center">
             <span className="inline-flex items-center gap-3 text-black/50 text-sm uppercase tracking-[0.35em]">
@@ -1103,116 +1111,77 @@ export default function Home() {
               <span className="w-10 h-px bg-black/30" />
             </span>
 
-            <h2 className="mt-8 text-3xl sm:text-6xl lg:text-7xl font-bold text-black leading-[0.95] tracking-tight">
+            <h2 className="mt-8 text-4xl sm:text-6xl lg:text-7xl font-bold text-black leading-[0.95] tracking-tight">
               We create brands
-              <span className="block text-black/45">
-                that people remember.
-              </span>
+              <span className="block text-black/45">that people remember.</span>
             </h2>
 
             <p className="mt-8 max-w-3xl mx-auto text-lg leading-8 text-black/60">
-              Adway is a premium branding and digital agency helping
-              ambitious businesses build distinctive identities,
-              memorable digital experiences, and measurable growth
-              strategies that drive long-term success.
+              Adway is a premium branding and digital agency helping ambitious
+              businesses build distinctive identities, memorable digital
+              experiences, and measurable growth strategies that drive long-term
+              success.
             </p>
 
-            {/* Service Tags */}
+            {/* Service tags */}
             <div className="mt-10 flex flex-wrap justify-center gap-3">
-              {[
-                "Brand Strategy",
-                "Digital Marketing",
-                "Web Development",
-                "Creative Branding",
-                "Consulting",
-              ].map((item) => (
+              {aboutTags.map((tag) => (
                 <span
-                  key={item}
+                  key={tag}
                   className="px-5 py-2.5 font-medium rounded-full border border-black/50 bg-white text-sm text-black"
                 >
-                  {item}
+                  {tag}
                 </span>
               ))}
             </div>
           </FadeIn>
 
-          <FadeIn>
-            {/* Features */}
-            <div className="mt-20 grid md:grid-cols-3 gap-6">
-              {[
-                {
-                  icon: Target,
-                  title: "Strategic clarity",
-                  desc: "Positioning and messaging that differentiate your brand.",
-                },
-                {
-                  icon: Palette,
-                  title: "Distinctive identity",
-                  desc: "Visual systems designed to scale across every touchpoint.",
-                },
-                {
-                  icon: TrendingUp,
-                  title: "Growth focused",
-                  desc: "Creative solutions aligned with measurable business goals.",
-                },
-              ].map((item) => (
-                <FadeIn key={item.title}>
-                  <div className="group h-full rounded-3xl border border-black/50 bg-black p-8 text-center hover:bg-black/[0.05] transition-all duration-500">
-                    <div className="mx-auto w-14 h-14 rounded-2xl border border-white/10 bg-white/[0.04] flex items-center justify-center mb-6">
-                      <item.icon className="w-6 h-6 text-white transition-colors duration-300 group-hover:text-black" />
-                    </div>
-
-                    <h3 className="text-xl font-semibold text-white mb-3 transition-colors duration-300 group-hover:text-black">
-                      {item.title}
-                    </h3>
-
-                    <p className="mt-4 text-sm font-medium leading-7 text-white mb-3 transition-colors duration-300 group-hover:text-black">
-                      {item.desc}
-                    </p>
+          {/* Features */}
+          <div className="mt-20 grid md:grid-cols-3 gap-6">
+            {aboutFeatures.map((item, idx) => (
+              <FadeIn key={item.title} delay={idx * 0.1}>
+                <div className="group h-full rounded-3xl border border-black/50 bg-black p-8 text-center hover:bg-black/[0.05] transition-all duration-500">
+                  <div className="mx-auto w-14 h-14 rounded-2xl border border-white/10 bg-white/[0.04] flex items-center justify-center mb-6">
+                    <item.icon className="w-6 h-6 text-white transition-colors duration-300 group-hover:text-black" />
                   </div>
-                </FadeIn>
+
+                  <h3 className="text-xl font-semibold text-white mb-3 transition-colors duration-300 group-hover:text-black">
+                    {item.title}
+                  </h3>
+
+                  <p className="text-sm font-medium leading-7 text-white transition-colors duration-300 group-hover:text-black">
+                    {item.desc}
+                  </p>
+                </div>
+              </FadeIn>
+            ))}
+          </div>
+
+          {/* Stats */}
+          <FadeIn className="mt-20 border-t border-black/10 pt-12">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-10 text-center">
+              {aboutStats.map((stat) => (
+                <div key={stat.label}>
+                  <h3 className="text-5xl lg:text-6xl font-bold text-black">
+                    {stat.value}
+                  </h3>
+                  <p className="mt-3 font-medium text-sm text-black/60">
+                    {stat.label}
+                  </p>
+                </div>
               ))}
             </div>
-
-            {/* Stats */}
-            <div className="mt-20 border-t border-white/10 pt-12">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-10 text-center">
-
-                {[
-                  ["10+", "Years Experience"],
-                  ["240+", "Projects Delivered"],
-                  ["18", "Industries Served"],
-                  ["98%", "Client Satisfaction"],
-                ].map(([number, text]) => (
-                  <div key={text}>
-                    <h3 className="text-5xl lg:text-6xl font-bold text-black">
-                      {number}
-                    </h3>
-
-                    <p className="mt-3 font-medium text-sm text-black">
-                      {text}
-                    </p>
-                  </div>
-                ))}
-
-              </div>
-            </div>
           </FadeIn>
-
         </div>
       </section>
 
       {/* Services Overview */}
       <section className="relative py-0 bg-black overflow-hidden">
-
-
         <motion.section
           ref={sectionRef}
           style={{ scale }}
           className="relative py-10 bg-black overflow-hidden origin-center will-change-transform"
         >
-
-
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <FadeIn className="text-center max-w-5xl mx-auto mb-16">
               <span className="text-white/50 font-semibold text-sm uppercase tracking-wider">
@@ -1224,21 +1193,18 @@ export default function Home() {
               </h2>
 
               <p className="mt-4 text-base text-white/60 max-w-4xl mx-auto text-justify sm:text-center">
-                We provide complete branding solutions that help businesses build
-                strong, memorable brands. From brand strategy and visual identity
-                design to digital marketing and web development, we create tailored
-                solutions that drive growth, strengthen brand presence, and deliver
-                measurable results.
+                We provide complete branding solutions that help businesses
+                build strong, memorable brands. From brand strategy and visual
+                identity design to digital marketing and web development, we
+                create tailored solutions that drive growth, strengthen brand
+                presence, and deliver measurable results.
               </p>
             </FadeIn>
 
             <FadeIn className="relative">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {services.map((service, idx) => (
-                  <FadeIn
-                    key={`${service.title}-${idx}`}
-                    delay={idx * 0.04}
-                  >
+                  <FadeIn key={`${service.title}-${idx}`} delay={idx * 0.04}>
                     <div
                       className="group relative min-h-[280px] p-8 rounded-2xl overflow-hidden border border-white/20 bg-gradient-to-br from-white/[0.07] to-white/[0.01] backdrop-blur-xl shadow-2xl shadow-black/40 hover:border-white/30 hover:from-white/[0.12] hover:to-white/[0.03] hover:-translate-y-1 transition-all duration-500"
                       onMouseMove={(e) => {
@@ -1346,11 +1312,13 @@ export default function Home() {
                 1024: { slidesPerView: 3 },
               }}
             >
-              {testimonials.map((t) => (
-                <SwiperSlide key={t.name}>
+              {testimonials.map((t, i) => (
+                <SwiperSlide key={`${t.name}-${i}`}>
                   <div className="relative p-8 rounded-2xl bg-white/5 border border-white/10 hover:border-white/25 hover:shadow-lg transition-all duration-300 h-full">
                     <Quote className="w-10 h-10 text-white/10 mb-4" />
-                    <p className="text-white/70 leading-relaxed mb-6">{t.text}</p>
+                    <p className="text-white/70 leading-relaxed mb-6">
+                      {t.text}
+                    </p>
                     <div className="flex items-center gap-1 mb-4">
                       {[...Array(t.rating)].map((_, j) => (
                         <Star
@@ -1406,10 +1374,12 @@ export default function Home() {
 
           {/* Grid */}
           <div className="grid grid-cols-12 gap-3">
-
             {/* Row 1 — Featured image (5 cols) + Gallery (7 cols) */}
             <div className="col-span-12 md:col-span-5">
-              <ImageCard item={showcaseData.featured} minHeight="min-h-[280px]" />
+              <ImageCard
+                item={showcaseData.featured}
+                minHeight="min-h-[280px]"
+              />
             </div>
 
             <div className="col-span-12 md:col-span-7">
@@ -1431,13 +1401,15 @@ export default function Home() {
 
             {/* Row 3 — Wide image (7) + Feature (5) */}
             <div className="col-span-12 md:col-span-7">
-              <ImageCard item={showcaseData.campaign} minHeight="min-h-[200px]" />
+              <ImageCard
+                item={showcaseData.campaign}
+                minHeight="min-h-[200px]"
+              />
             </div>
 
             <div className="col-span-12 md:col-span-5">
               <FeatureCard item={showcaseData.feature} />
             </div>
-
           </div>
         </div>
       </section>

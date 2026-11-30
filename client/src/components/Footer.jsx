@@ -1,8 +1,7 @@
 import { Link } from "react-router-dom";
 import { Mail, Phone, MapPin, ArrowUpRight, Heart } from "lucide-react";
-import LogoWhite from "../assets/image/logo/adway-b-01.png"
-import LogoBlack from "../assets/image/logo/adway-w-01.png"
-
+import LogoWhite from "../assets/image/logo/adway-b-01.png";
+import LogoBlack from "../assets/image/logo/adway-w-01.png";
 
 export default function Footer() {
   return (
@@ -10,20 +9,25 @@ export default function Footer() {
       {/* CTA Section */}
       <div className="border-b border-black/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8 lg:gap-6">            <div>
-            <h2 className="text-3xl md:text-4xl font-medium text-black">
-              Ready to elevate your brand?
-            </h2>
-            <p className="text-black/60 mt-2 text-lg">
-              Let's create something extraordinary together.
-            </p>
-            <p className="text-black mt-2 text-base font-normal max-w-xl">
-              Whether you're launching a new brand, refreshing an existing one, or looking to expand your digital presence, our team is ready to help you achieve your goals with strategic creativity and proven expertise.
-            </p>
-          </div>
+          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+            <div className="max-w-2xl space-y-3">
+              <h2 className="text-3xl md:text-4xl font-semibold text-black leading-tight">
+                Ready to elevate your brand?
+              </h2>
+              <p className="text-lg font-normal text-black/60">
+                Let's create something extraordinary together.
+              </p>
+              <p className="text-base font-normal text-black leading-relaxed">
+                Whether you're launching a new brand, refreshing an existing
+                one, or looking to expand your digital presence, our team is
+                ready to help you achieve your goals with strategic creativity
+                and proven expertise.
+              </p>
+            </div>
+
             <Link
               to="/contact"
-              className="group flex items-center justify-center gap-2 px-8 py-4 bg-black text-white rounded-full font-semibold hover:bg-black/90 transition-all duration-300 shadow-lg hover:shadow-xl w-full sm:w-auto"
+              className="group shrink-0 flex items-center justify-center gap-2 px-8 py-4 bg-black text-white rounded-full font-semibold hover:bg-black/90 transition-all duration-300 shadow-lg hover:shadow-xl w-full sm:w-auto"
             >
               Start a Project
               <ArrowUpRight className="w-5 h-5 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform" />
@@ -34,12 +38,17 @@ export default function Footer() {
 
       {/* Main Footer */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 sm:gap-12 lg:gap-16">          {/* Brand */}
-          <div className="lg:col-span-1">
-            <Link to="/" className="flex items-center gap-2">
-              <img src={LogoBlack} alt="Adway Studio" className="h-auto w-[180px] sm:w-[200px]" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 sm:gap-12 lg:gap-16">
+          {/* Brand */}
+          <div>
+            <Link to="/" className="inline-block">
+              <img
+                src={LogoBlack}
+                alt="Adway Studio"
+                className="h-auto w-[180px] sm:w-[200px]"
+              />
             </Link>
-            <p className="mt-4 text-black/80 text-[14px] font-normal leading-relaxed text-justify">
+            <p className="mt-5 text-sm font-normal text-black/80 leading-relaxed text-left">
               We craft brands that resonate, inspire, and leave lasting
               impressions. Your vision, our expertise.
             </p>
@@ -50,7 +59,7 @@ export default function Footer() {
 
           {/* Quick Links */}
           <div>
-            <h4 className="text-sm font-bold uppercase tracking-wider text-black mb-4">
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-black mb-5">
               Navigation
             </h4>
             <ul className="space-y-3">
@@ -66,7 +75,7 @@ export default function Footer() {
                 <li key={link.path}>
                   <Link
                     to={link.path}
-                    className="text-black hover:text-black/70 font-medium transition-colors duration-300"
+                    className="text-sm font-normal leading-6 text-black hover:text-black/60 transition-colors duration-300"
                   >
                     {link.label}
                   </Link>
@@ -77,7 +86,7 @@ export default function Footer() {
 
           {/* Services */}
           <div>
-            <h4 className="text-sm font-bold uppercase tracking-wider text-black mb-4">
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-black mb-5">
               Services
             </h4>
             <ul className="space-y-3">
@@ -91,7 +100,7 @@ export default function Footer() {
                 <li key={service}>
                   <Link
                     to="/services"
-                    className="text-black hover:text-black/70 font-medium transition-colors duration-300"
+                    className="text-sm font-normal leading-6 text-black hover:text-black/60 transition-colors duration-300"
                   >
                     {service}
                   </Link>
@@ -102,28 +111,35 @@ export default function Footer() {
 
           {/* Contact */}
           <div>
-            <h4 className="text-sm font-bold uppercase tracking-wider text-black mb-4">
+            <h4 className="text-sm font-semibold uppercase tracking-wider text-black mb-5">
               Get in Touch
             </h4>
             <ul className="space-y-4">
               <li className="flex items-start gap-3">
-                <Mail className="w-5 h-5 text-black/70 mt-0.5 shrink-0" />
-                <span className="text-black font-medium">adwaycreations@gmail.com</span>
+                <Mail className="w-5 h-5 shrink-0 mt-[3px] text-black/60" />
+                <span className="text-sm font-normal leading-6 text-black">
+                  adwaycreations@gmail.com
+                </span>
               </li>
               <li className="flex items-start gap-3">
-                <Phone className="w-5 h-5 text-black/60 mt-0.5 shrink-0" />
-                <span className="text-black font-medium">+918606880634</span>
+                <Phone className="w-5 h-5 shrink-0 mt-[3px] text-black/60" />
+                <span className="text-sm font-normal leading-6 text-black">
+                  +918606880634
+                </span>
               </li>
               <li className="flex items-start gap-3">
-                <MapPin className="w-5 h-5 text-black/60 mt-0.5 shrink-0" />
-                <span className="text-black font-medium">
-                  Adway Building, 23/7, near Vi Office, Kattappana, Kerala 685508
+                <MapPin className="w-5 h-5 shrink-0 mt-[3px] text-black/60" />
+                <span className="text-sm font-normal leading-6 text-black">
+                  Adway Building, 23/7, near Vi Office, Kattappana, Kerala
+                  685508
                 </span>
               </li>
             </ul>
           </div>
         </div>
       </div>
+
+      {/* Marquee */}
       <section className="relative overflow-hidden py-8 bg-black border-y border-white/10">
         {/* Fade edges */}
         <div className="absolute left-0 top-0 z-10 h-full w-32 bg-gradient-to-r from-black to-transparent" />
@@ -144,11 +160,8 @@ export default function Footer() {
                 "E-Commerce Solutions",
                 "SEO Optimization",
               ].map((item, index) => (
-                <div
-                  key={index}
-                  className="flex items-center shrink-0"
-                >
-                  <span className="px-10 text-2xl md:text-4xl font-semibold tracking-[0.15em] uppercase text-white/90">
+                <div key={index} className="flex items-center shrink-0">
+                  <span className="px-10 text-2xl md:text-4xl font-semibold leading-none tracking-[0.15em] uppercase text-white/90">
                     {item}
                   </span>
 
@@ -159,11 +172,10 @@ export default function Footer() {
           ))}
         </div>
       </section>
+
+      {/* Watermark */}
       <div className="mt-16 mb-4 text-center">
-        <h2
-          className="text-6xl sm:text-7xl md:text-8xl lg:text-[15rem] xl:text-[20rem] 2xl:text-[25rem] font-black tracking-tighter text-black/10 select-none leading-none
-  "
-        >
+        <h2 className="text-6xl sm:text-7xl md:text-8xl lg:text-[15rem] xl:text-[20rem] 2xl:text-[25rem] font-black tracking-tighter text-black/10 select-none leading-none">
           ADWAY
         </h2>
       </div>
@@ -171,14 +183,13 @@ export default function Footer() {
       {/* Bottom Bar */}
       <div className="border-t border-black/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-black/50 text-sm font-medium">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+            <p className="text-sm font-normal text-black/50">
               &copy; {new Date().getFullYear()} Adway. All rights reserved.
             </p>
-            <p className="text-black/50 text-sm flex items-center font-medium gap-1">
-              created by <span>
-                <img src={LogoBlack} alt="Adway Studio" className="h-auto w-12" />
-              </span>
+            <p className="inline-flex items-center gap-2 text-sm font-normal text-black/50">
+              created by
+              <img src={LogoBlack} alt="Adway Studio" className="h-auto w-12" />
             </p>
           </div>
         </div>

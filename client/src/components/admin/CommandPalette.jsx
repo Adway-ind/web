@@ -54,6 +54,13 @@ const SOURCES = [
     map: (c) => ({ id: c.id, title: c.name, sub: c.category || c.industry || "Client", q: c.name }),
   },
   {
+    key: "team",
+    url: "/api/admin/team",
+    page: "/admin/team",
+    group: "Team",
+    map: (m) => ({ id: m.id, title: m.name, sub: m.role, q: m.name }),
+  },
+  {
     key: "blogs",
     url: "/api/admin/blogs",
     page: "/admin/blog",

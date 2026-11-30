@@ -28,6 +28,7 @@ import ChatEnquiries from "./pages/admin/ChatEnquiries";
 import AdminSettings from "./pages/admin/Settings";
 import AdminPortfolio from "./pages/admin/Portfolio";
 import AdminClients from "./pages/admin/Clients";
+import AdminTeam from "./pages/admin/Team";
 import CareerJobs from "./pages/admin/CareerJobs";
 import ContactEnquiries from "./pages/admin/contact_enquiries";
 import AdminBlog from "./pages/admin/Blog";
@@ -98,6 +99,7 @@ function App() {
             <Route path="settings" element={<AdminSettings />} />
             <Route path="portfolio" element={<AdminPortfolio />} />
             <Route path="clients" element={<AdminClients />} />
+            <Route path="team" element={<AdminTeam />} />
             <Route path="blog" element={<AdminBlog />} />
           </Route>
         </Routes>
