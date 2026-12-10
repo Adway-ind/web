@@ -24,7 +24,7 @@ class InputError extends Error {}
 
 module.exports = function registerTeamRoutes(
   app,
-  { db, authMiddleware, upload, uploadDir },
+  { db, authMiddleware, upload, uploadDir, legacyUploadDirs = [] },
 ) {
   const teamDir = path.join(uploadDir, "team");
   fs.mkdirSync(teamDir, { recursive: true });
@@ -86,10 +86,18 @@ module.exports = function registerTeamRoutes(
         [photo],
       );
       if (count > 0) return;
-      await fs.promises.unlink(path.join(teamDir, path.basename(photo)));
     } catch (err) {
-      if (err.code !== "ENOENT") {
-        console.error("Couldn't remove team photo:", err.message);
+      console.error("Couldn't check team photo use:", err.message);
+      return;
+    }
+    // The photo may be in the main uploads folder or an older one.
+    for (const dir of [teamDir, ...legacyUploadDirs.map((d) => path.join(d, "team"))]) {
+      try {
+        await fs.promises.unlink(path.join(dir, path.basename(photo)));
+      } catch (err) {
+        if (err.code !== "ENOENT") {
+          console.error("Couldn't remove team photo:", err.message);
+        }
       }
     }
   };

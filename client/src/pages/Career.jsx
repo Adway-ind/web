@@ -196,7 +196,8 @@ function AccordionRow({ category, index, isOpen, onToggle }) {
             {category.roles.map((role) => (
               <Link
                 key={role.id ?? role.title}
-                to={`/apply?role=${encodeURIComponent(role.title)}`}
+                // Each job has its own page; the built-in fallback jobs (no slug) go straight to Apply.
+                to={role.slug ? `/career/${role.slug}` : `/apply?role=${encodeURIComponent(role.title)}`}
                 className="group/role flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-6 py-5 border-b border-white/10 last:border-0 hover:pl-2 transition-all duration-200"
               >
                 <div className="min-w-0">
@@ -204,13 +205,30 @@ function AccordionRow({ category, index, isOpen, onToggle }) {
                     {role.title}
                   </h4>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm text-white/30">
-                    <span>{role.location}</span>
-                    <span className="w-1 h-1 bg-white/20 rounded-full" />
-                    <span>{role.type}</span>
+                    {[role.location, role.type, role.experience, role.salary].filter(Boolean).map((item, i) => (
+                      <span key={item} className="flex items-center gap-3">
+                        {i > 0 && <span className="w-1 h-1 bg-white/20 rounded-full" />}
+                        {item}
+                      </span>
+                    ))}
                   </div>
-                  <JobDescription text={role.description} className="mt-3 text-sm text-white/45 max-w-2xl" />
+                  {role.summary ? (
+                    <p className="mt-3 text-sm text-white/45 max-w-2xl break-words">{role.summary}</p>
+                  ) : role.slug ? (
+                    // No summary: show the start of the description; the full text is on the job page.
+                    <p className="mt-3 text-sm text-white/45 max-w-2xl line-clamp-2 break-words">
+                      {String(role.description || "").replace(/^\s*(?:[-*•]|\d+[.)])\s+/gm, "").replace(/\s+/g, " ")}
+                    </p>
+                  ) : (
+                    <JobDescription text={role.description} className="mt-3 text-sm text-white/45 max-w-2xl" />
+                  )}
+                  {role.slug && (
+                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-white/60 group-hover/role:text-white">
+                      View role &amp; apply <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/role:translate-x-0.5" />
+                    </span>
+                  )}
                 </div>
-                <ArrowUpRight className="w-4 h-4 text-white/20 group-hover/role:text-white/80 transition-colors mt-1 shrink-0" />
+                <ArrowUpRight className="w-4 h-4 text-white/20 group-hover/role:text-white/80 transition-colors mt-1 shrink-0 hidden sm:block" />
               </Link>
             ))}
           </div>
@@ -513,6 +531,18 @@ export default function Career() {
 
           {/* Accordion */}
           <div className="border-t border-white/10">
+            {categories.length === 0 && (
+              <div className="py-16 text-center">
+                <p className="text-lg text-white">No open roles right now</p>
+                <p className="mt-2 text-sm text-white/40">
+                  We're still keen to hear from great people.{" "}
+                  <Link to="/apply?role=Open%20Application" className="text-white underline underline-offset-4 hover:text-white/70">
+                    Send an open application
+                  </Link>
+                  .
+                </p>
+              </div>
+            )}
             {displayedCategories.map((cat, i) => (
               <div key={cat.title} className="border-b border-white/10">
                 <AccordionRow

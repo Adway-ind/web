@@ -8,6 +8,9 @@ server/.env
 server/.env.*
 !server/.env.example
 server/uploads/
+# Uploads made while the server was started from this folder (older setup).
+# Files already committed here stay tracked; this only stops new ones.
+/uploads/
 server/data/
 server_backup/
 .claude/

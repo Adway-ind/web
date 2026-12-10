@@ -25,7 +25,18 @@ const resend = process.env.RESEND_API_KEY
 
 // Use the persistent deployment volume when supplied, otherwise keep uploads
 // inside this project so the server works on a local machine as well.
-const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, "uploads");
+// Uploads always live in server/uploads (or an absolute UPLOAD_DIR), however the
+// server is started. A relative UPLOAD_DIR used to depend on the folder the
+// server was started from, so older files may also be in that folder: it is
+// still served (LEGACY_UPLOAD_DIRS below) so nothing already uploaded breaks.
+const UPLOAD_DIR = path.resolve(__dirname, process.env.UPLOAD_DIR || "uploads");
+const LEGACY_UPLOAD_DIRS = [
+  ...new Set([
+    path.resolve(process.cwd(), process.env.UPLOAD_DIR || "uploads"),
+    // `node server/index.js` from the project folder used to save here
+    path.resolve(__dirname, "..", process.env.UPLOAD_DIR || "uploads"),
+  ]),
+].filter((dir) => dir !== UPLOAD_DIR && fs.existsSync(dir));
 // const COVER_DIR = "/data/uploads/covers";
 // const GALLERY_DIR = "/data/uploads/gallery";
 const COVER_DIR = path.join(UPLOAD_DIR, "covers");
@@ -57,6 +68,7 @@ if (!fs.existsSync(BLOG_DIR)) {
 
 const db = require("./config/db");
 const registerTeamRoutes = require("./routes/team");
+const registerCareerRoutes = require("./routes/careers");
 
 [UPLOAD_DIR, COVER_DIR, GALLERY_DIR].forEach((dir) => {
   if (!fs.existsSync(dir)) {
@@ -79,14 +91,20 @@ const registerTeamRoutes = require("./routes/team");
 
 // Variable is already declared at the top, we just reference it here
 console.log("📁 Upload directory:", UPLOAD_DIR);
+LEGACY_UPLOAD_DIRS.forEach((dir) =>
+  console.log("📁 Also serving older uploads from:", dir),
+);
 
-app.use(
-  "/uploads",
-  express.static(UPLOAD_DIR, {
-    setHeaders: (res) => {
-      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-    },
-  }),
+// Look in the main folder first, then in any older one.
+[UPLOAD_DIR, ...LEGACY_UPLOAD_DIRS].forEach((dir) =>
+  app.use(
+    "/uploads",
+    express.static(dir, {
+      setHeaders: (res) => {
+        res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+      },
+    }),
+  ),
 );
 
 /* ═══ SECURITY MIDDLEWARE ═══ */
@@ -699,6 +717,7 @@ const { initTeam } = registerTeamRoutes(app, {
   authMiddleware,
   upload,
   uploadDir: UPLOAD_DIR,
+  legacyUploadDirs: LEGACY_UPLOAD_DIRS,
 });
 
 app.post("/api/auth/login", authLimiter, async (req, res) => {
@@ -1356,116 +1375,6 @@ app.patch(
   },
 );
 
-app.get("/api/admin/careers", authMiddleware, async (req, res) => {
-  try {
-    const categories = await getCareerJobsFromDb();
-    res.json(categories);
-  } catch (err) {
-    console.error("Failed to load career jobs:", err);
-    res
-      .status(500)
-      .json({ error: "Failed to load career jobs", details: err.message });
-  }
-});
-
-app.post("/api/admin/careers", authMiddleware, async (req, res) => {
-  try {
-    // Tidy what the admin typed: collapse spaces in one-line fields, keep the
-    // description's line breaks (the Careers page turns them into paragraphs
-    // and bullet lists), and stay within the column sizes.
-    const oneLine = (value) =>
-      typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-    const title = oneLine(req.body?.title);
-    const location = oneLine(req.body?.location);
-    const type = oneLine(req.body?.type);
-    let category = oneLine(req.body?.category);
-    const description =
-      typeof req.body?.description === "string"
-        ? req.body.description
-            .replace(/\r\n?/g, "\n")
-            .split("\n")
-            .map((line) => line.replace(/[ \t]+$/, ""))
-            .join("\n")
-            .replace(/\n{3,}/g, "\n\n")
-            .trim()
-        : "";
-
-    if (!category || !title || !location || !type) {
-      return res
-        .status(400)
-        .json({ error: "Category, title, location, and type are required." });
-    }
-    const tooLong = [
-      ["Category", category, 100],
-      ["Role title", title, 200],
-      ["Location", location, 100],
-      ["Type", type, 50],
-      ["Description", description, 5000],
-    ].find(([, value, max]) => value.length > max);
-    if (tooLong) {
-      return res.status(400).json({
-        error: `${tooLong[0]} must be ${tooLong[2]} characters or fewer.`,
-      });
-    }
-
-    // "design" or "Design " joins the existing "Design" category.
-    const [sameCategory] = await db.query(
-      "SELECT category FROM career_jobs WHERE LOWER(TRIM(category)) = LOWER(?) LIMIT 1",
-      [category],
-    );
-    if (sameCategory.length > 0) category = sameCategory[0].category;
-
-    const [existing] = await db.query(
-      "SELECT id FROM career_jobs WHERE category = ? AND title = ?",
-      [category, title],
-    );
-    if (existing.length > 0) {
-      return res
-        .status(409)
-        .json({ error: "This role already exists in that category." });
-    }
-
-    await db.query(
-      "INSERT INTO career_jobs (category, title, location, type, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())",
-      [category, title, location, type, description || ""],
-    );
-
-    const categories = await getCareerJobsFromDb();
-    res.status(201).json({ success: true, categories });
-  } catch (err) {
-    console.error("Failed to save career job:", err);
-    res
-      .status(500)
-      .json({ error: "Failed to save career job", details: err.message });
-  }
-});
-
-app.delete("/api/admin/careers", authMiddleware, async (req, res) => {
-  try {
-    const { id } = req.body;
-    if (!id) {
-      return res
-        .status(400)
-        .json({ error: "Job id is required to delete a role." });
-    }
-
-    const [result] = await db.query("DELETE FROM career_jobs WHERE id = ?", [
-      id,
-    ]);
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: "Role not found." });
-    }
-
-    const categories = await getCareerJobsFromDb();
-    res.json({ success: true, categories });
-  } catch (err) {
-    console.error("Failed to delete career job:", err);
-    res
-      .status(500)
-      .json({ error: "Failed to delete career job", details: err.message });
-  }
-});
-
 app.get("/api/admin/activity", authMiddleware, (req, res) => {
   res.json(readJSON("activity.json", []).slice(0, 50));
 });
@@ -1590,33 +1499,6 @@ const careerPerks = [
   },
 ];
 
-async function getCareerJobsFromDb() {
-  const [jobs] = await db.query(
-    "SELECT * FROM career_jobs ORDER BY category ASC, created_at ASC",
-  );
-
-  const categories = [];
-  jobs.forEach((job) => {
-    let category = categories.find((item) => item.title === job.category);
-    if (!category) {
-      category = { title: job.category, roles: [] };
-      categories.push(category);
-    }
-    category.roles.push({
-      id: job.id,
-      title: job.title,
-      location: job.location,
-      type: job.type,
-      description: job.description || "",
-    });
-  });
-
-  return categories.map((category) => ({
-    ...category,
-    count: category.roles.length,
-  }));
-}
-
 async function seedCareerJobsIfEmpty() {
   const [[{ count }]] = await db.query(
     "SELECT COUNT(*) as count FROM career_jobs",
@@ -1691,19 +1573,11 @@ async function seedClientsIfEmpty() {
   }
 }
 
-app.get("/api/careers", async (req, res) => {
-  try {
-    res.json({
-      categories: await getCareerJobsFromDb(),
-      stats: careerStats,
-      perks: careerPerks,
-    });
-  } catch (err) {
-    console.error("Failed to load public career jobs:", err);
-    res
-      .status(500)
-      .json({ error: "Failed to load career jobs", details: err.message });
-  }
+const { initCareers } = registerCareerRoutes(app, {
+  db,
+  authMiddleware,
+  careerStats,
+  careerPerks,
 });
 
 app.post("/api/chatbot", async (req, res) => {
@@ -2286,6 +2160,7 @@ app.listen(PORT, async (listenError) => {
 
     // Seed starter data if the new Railway database is empty
     await seedCareerJobsIfEmpty();
+    await initCareers();
     await seedProjectsIfEmpty();
     await seedClientsIfEmpty();
     await initTeam();

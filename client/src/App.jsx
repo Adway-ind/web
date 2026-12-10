@@ -7,6 +7,7 @@ import Services from "./pages/Services";
 import Portfolio from "./pages/Portfolio";
 import Contact from "./pages/Contact";
 import Career from "./pages/Career";
+import JobDetail from "./pages/JobDetail";
 import Apply from "./pages/Apply";
 import Social from "./pages/Social";
 import Clients from "./pages/Clients";
@@ -62,6 +63,7 @@ function App() {
                     />
                     <Route path="/contact" element={<Contact />} />
                     <Route path="/career" element={<Career />} />
+                    <Route path="/career/:slug" element={<JobDetail />} />
                     <Route path="/apply" element={<Apply />} />
                     <Route path="/apply/:slug" element={<Apply />} />
                     <Route path="/social" element={<Social />} />

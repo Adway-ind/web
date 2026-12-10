@@ -61,6 +61,14 @@ const SOURCES = [
     map: (m) => ({ id: m.id, title: m.name, sub: m.role, q: m.name }),
   },
   {
+    key: "careers",
+    url: "/api/admin/careers",
+    page: "/admin/career-jobs",
+    group: "Jobs",
+    openable: true,
+    map: (j) => ({ id: j.id, title: j.title, sub: [j.category, j.location, j.status].filter(Boolean).join(" · "), q: j.title }),
+  },
+  {
     key: "blogs",
     url: "/api/admin/blogs",
     page: "/admin/blog",
