@@ -1370,12 +1370,50 @@ app.get("/api/admin/careers", authMiddleware, async (req, res) => {
 
 app.post("/api/admin/careers", authMiddleware, async (req, res) => {
   try {
-    const { category, title, location, type, description } = req.body;
+    // Tidy what the admin typed: collapse spaces in one-line fields, keep the
+    // description's line breaks (the Careers page turns them into paragraphs
+    // and bullet lists), and stay within the column sizes.
+    const oneLine = (value) =>
+      typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+    const title = oneLine(req.body?.title);
+    const location = oneLine(req.body?.location);
+    const type = oneLine(req.body?.type);
+    let category = oneLine(req.body?.category);
+    const description =
+      typeof req.body?.description === "string"
+        ? req.body.description
+            .replace(/\r\n?/g, "\n")
+            .split("\n")
+            .map((line) => line.replace(/[ \t]+$/, ""))
+            .join("\n")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim()
+        : "";
+
     if (!category || !title || !location || !type) {
       return res
         .status(400)
         .json({ error: "Category, title, location, and type are required." });
     }
+    const tooLong = [
+      ["Category", category, 100],
+      ["Role title", title, 200],
+      ["Location", location, 100],
+      ["Type", type, 50],
+      ["Description", description, 5000],
+    ].find(([, value, max]) => value.length > max);
+    if (tooLong) {
+      return res.status(400).json({
+        error: `${tooLong[0]} must be ${tooLong[2]} characters or fewer.`,
+      });
+    }
+
+    // "design" or "Design " joins the existing "Design" category.
+    const [sameCategory] = await db.query(
+      "SELECT category FROM career_jobs WHERE LOWER(TRIM(category)) = LOWER(?) LIMIT 1",
+      [category],
+    );
+    if (sameCategory.length > 0) category = sameCategory[0].category;
 
     const [existing] = await db.query(
       "SELECT id FROM career_jobs WHERE category = ? AND title = ?",

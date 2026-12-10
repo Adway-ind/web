@@ -17,6 +17,7 @@ import {
   Select,
 } from "../../components/admin/ui";
 import Drawer from "../../components/admin/Drawer";
+import JobDescription from "../../components/JobDescription";
 import { useConfirm, useToast } from "../../components/admin/feedback";
 
 const initialForm = {
@@ -174,9 +175,7 @@ export default function CareerJobs() {
                         <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{role.location}</span>
                         <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{role.type}</span>
                       </p>
-                      {role.description && (
-                        <p className="mt-2 line-clamp-2 text-sm text-white/45">{role.description}</p>
-                      )}
+                      <JobDescription text={role.description} className="mt-2 text-sm text-white/45" />
                     </div>
                     <IconButton
                       icon={Trash2}
@@ -214,6 +213,7 @@ export default function CareerJobs() {
               value={form.category}
               onChange={handleChange("category")}
               placeholder="Business Development"
+              maxLength={100}
               autoFocus
             />
             <datalist id="career-categories">
@@ -221,11 +221,11 @@ export default function CareerJobs() {
             </datalist>
           </Field>
           <Field label="Role title" required error={errors.title}>
-            <Input value={form.title} onChange={handleChange("title")} placeholder="Senior Brand Designer" />
+            <Input value={form.title} onChange={handleChange("title")} placeholder="Senior Brand Designer" maxLength={200} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Location" required error={errors.location}>
-              <Input value={form.location} onChange={handleChange("location")} placeholder="Remote / Kochi" />
+              <Input value={form.location} onChange={handleChange("location")} placeholder="Remote / Kochi" maxLength={100} />
             </Field>
             <Field label="Type" required>
               <Select value={form.type} onChange={handleChange("type")}>
@@ -233,14 +233,26 @@ export default function CareerJobs() {
               </Select>
             </Field>
           </div>
-          <Field label="Description" required error={errors.description}>
+          <Field
+            label="Description"
+            required
+            error={errors.description}
+            hint="Leave a blank line between paragraphs. Start lines with “- ” for bullet points, and end a line with “:” to make it a heading."
+          >
             <Textarea
               value={form.description}
               onChange={handleChange("description")}
-              rows={6}
-              placeholder="Describe the role, responsibilities and ideal candidate."
+              rows={8}
+              maxLength={5000}
+              placeholder={"Describe the role in a sentence or two.\n\nResponsibilities:\n- Lead brand projects\n- Work with clients\n\nYou'll need:\n- 3+ years of experience"}
             />
           </Field>
+          {form.description.trim() && (
+            <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+              <p className="mb-2 text-[11px] uppercase tracking-wider text-white/35">Preview on the Careers page</p>
+              <JobDescription text={form.description} className="text-sm text-white/60" />
+            </div>
+          )}
           <button type="submit" className="hidden" />
         </form>
       </Drawer>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -13,7 +13,8 @@ import { API } from "../config/api";
 import SEO from "../components/SEO";
 
 /* ─── Available positions ─── */
-const positions = [
+// Used until the live list from Admin → Careers loads (and if it can't).
+const fallbackPositions = [
   "Senior Brand Designer",
   "Digital Product Designer",
   "Motion Designer",
@@ -28,6 +29,30 @@ export default function Apply() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const prefillRole = searchParams.get("role") || slug || "";
+
+  // Live job titles, so roles added in Admin → Careers can be applied for.
+  const [livePositions, setLivePositions] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API}/api/careers`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
+      .then((data) => {
+        const titles = (data.categories || []).flatMap((c) => (c.roles || []).map((r) => r.title));
+        if (titles.length) setLivePositions(titles);
+      })
+      .catch(() => {
+        // keep the fallback list
+      });
+    return () => controller.abort();
+  }, []);
+  const positions = [
+    ...new Set([
+      ...(livePositions || fallbackPositions.filter((p) => p !== "Open Application")),
+      // A role linked from the Careers page always appears, even before the list loads.
+      ...(prefillRole ? [prefillRole] : []),
+      "Open Application",
+    ]),
+  ];
 
   const [formData, setFormData] = useState({
     firstName: "",

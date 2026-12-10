@@ -4,6 +4,7 @@ import { ChevronDown, ArrowRight, ArrowUpRight } from "lucide-react";
 import Video from "../assets/video/carrer-one.webm";
 import { API } from "../config/api";
 import SEO from "../components/SEO";
+import JobDescription from "../components/JobDescription";
 import { Helmet } from "react-helmet-async";
 
 /* ─── Animated counter ─── */
@@ -183,35 +184,36 @@ function AccordionRow({ category, index, isOpen, onToggle }) {
         </div>
       </button>
 
+      {/* grid-rows 0fr→1fr animates to the content's real height, so long roles are never cut off */}
       <div
-        className={`overflow-hidden transition-all duration-400 ease-in-out ${isOpen ? "max-h-[600px] opacity-100" : "max-h-0 opacity-0"
+        className={`grid transition-[grid-template-rows,opacity] duration-400 ease-in-out ${isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
           }`}
+        aria-hidden={!isOpen}
+        inert={!isOpen ? true : undefined}
       >
-        <div className="pb-8 pl-8 sm:pl-14">
-          {category.roles.map((role) => (
-            <Link
-              key={role.title}
-              to={`/apply?role=${encodeURIComponent(role.title)}`}
-              className="group/role flex flex-col sm:flex-row sm:items-center justify-between py-5 border-b border-white/10 last:border-0 hover:pl-2 transition-all duration-200"
-            >
-              <div>
-                <h4 className="text-base font-medium text-white group-hover/role:text-white/80 transition-colors">
-                  {role.title}
-                </h4>
-                <div className="flex items-center gap-3 mt-1 text-sm text-white/30">
-                  <span>{role.location}</span>
-                  <span className="w-1 h-1 bg-white/20 rounded-full" />
-                  <span>{role.type}</span>
+        <div className="min-h-0 overflow-hidden">
+          <div className="pb-8 pl-8 sm:pl-14">
+            {category.roles.map((role) => (
+              <Link
+                key={role.id ?? role.title}
+                to={`/apply?role=${encodeURIComponent(role.title)}`}
+                className="group/role flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-6 py-5 border-b border-white/10 last:border-0 hover:pl-2 transition-all duration-200"
+              >
+                <div className="min-w-0">
+                  <h4 className="text-base font-medium text-white group-hover/role:text-white/80 transition-colors break-words">
+                    {role.title}
+                  </h4>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm text-white/30">
+                    <span>{role.location}</span>
+                    <span className="w-1 h-1 bg-white/20 rounded-full" />
+                    <span>{role.type}</span>
+                  </div>
+                  <JobDescription text={role.description} className="mt-3 text-sm text-white/45 max-w-2xl" />
                 </div>
-                {role.description ? (
-                  <p className="mt-2 text-sm text-white/40 max-w-2xl">
-                    {role.description}
-                  </p>
-                ) : null}
-              </div>
-              <ArrowUpRight className="w-4 h-4 text-white/20 group-hover/role:text-white/80 transition-colors mt-2 sm:mt-0 shrink-0" />
-            </Link>
-          ))}
+                <ArrowUpRight className="w-4 h-4 text-white/20 group-hover/role:text-white/80 transition-colors mt-1 shrink-0" />
+              </Link>
+            ))}
+          </div>
         </div>
       </div>
     </div>
