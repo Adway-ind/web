@@ -17,6 +17,7 @@ import BlogDetail from "./pages/BlogDetail";
 import NotFound from "./pages/NotFound";
 import ChatBot from "./components/ChatBot";
 import Loader from "./components/Loader";
+import Snowfall from "./components/Snowfall";
 import OfflineScreen from "./components/dino/OfflineScreen";
 import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -50,6 +51,7 @@ function App() {
             element={
               <>
                 <Loader />
+                <Snowfall />
                 <Navbar />
                 <main className="flex-1">
                   <Routes>
