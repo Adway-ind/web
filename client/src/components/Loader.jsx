@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTransition } from "../custom/TransitionContext";
-import LogoWhite from "../assets/image/logo/adway-b-01.png";
+import { brandLogoWhite as LogoWhite } from "../config/brandLogo";
 
 /*
   Intro loader:

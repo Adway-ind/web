@@ -1,28 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { createSnowScene } from "./snow/snowScene";
+import { isChristmasTheme } from "../config/season";
 
 /*
   Christmas snow over the public website, with Santa sweeping it away now and then
   (the scene itself is in ./snow/snowScene.js).
-  - Shows from 1 December to 6 January only (visitor's local date), then stops by itself.
-    Add ?snow=1 to any page to preview it at other times, or ?snow=0 to hide it.
+  - Shows from 1 December to 6 January only (visitor's local date, see config/season.js),
+    then stops by itself and comes back next December.
+    ?xmas=1 / ?xmas=0 preview the whole Christmas theme; ?snow=1 / ?snow=0 just the snow.
   - mix-blend-mode: difference makes everything white on dark sections and dark on light ones.
   - Doesn't catch clicks, pauses when the tab is hidden, uses fewer flakes on phones,
     and stays off for visitors who ask for reduced motion.
 */
-
-const inSeason = (date = new Date()) => {
-  const month = date.getMonth(); // 0 = January
-  const day = date.getDate();
-  return month === 11 || (month === 0 && day <= 6);
-};
 
 const shouldSnow = () => {
   if (typeof window === "undefined") return false;
   const param = new URLSearchParams(window.location.search).get("snow");
   if (param === "0") return false;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
-  return param === "1" || inSeason();
+  // Same season rule as the Christmas logo (?xmas=1 / ?xmas=0 preview both).
+  return param === "1" || isChristmasTheme();
 };
 
 export default function Snowfall() {

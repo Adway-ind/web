@@ -11,7 +11,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import LogoWhite from "../../assets/image/logo/adway-b-01.png";
+import { brandLogoWhite as LogoWhite } from "../../config/brandLogo";
 import { AdminFeedbackProvider } from "../../components/admin/feedback";
 import CommandPalette from "../../components/admin/CommandPalette";
 import useAdminCounts from "../../components/admin/useAdminCounts";

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { Menu, X, ArrowRight } from "lucide-react";
-import LogoBlack from "../assets/image/logo/adway-b-01.png";
+import { brandLogoWhite as LogoBlack } from "../config/brandLogo";
 import { useTransition } from "../custom/TransitionContext";
 
 const navLinks = [

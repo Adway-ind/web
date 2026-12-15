@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff, AlertCircle, ArrowLeft, ShieldCheck } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import LogoWhite from "../../assets/image/logo/adway-b-01.png";
+import { brandLogoWhite as LogoWhite } from "../../config/brandLogo";
 import { Button, inputClass, cx } from "../../components/admin/ui";
 
 export default function AdminLogin() {
